@@ -46,6 +46,7 @@
         </div>
         <p class="hint">Set "Real height" to how tall the scene in the picture really is.</p>
       </div>
+      <p class="hint droptip">Use your own picture: drag &amp; drop it anywhere on the page, paste it with Ctrl+V, or pick "Your own picture…" in the menu.</p>
       <input type="file" id="file" accept="image/*" hidden>
     </section>
 
@@ -170,8 +171,7 @@
     </div>
     <div id="viewbar">
       <span>
-        <button class="pill" id="compare" title="Hold, or hold the space bar">Hold to see the original</button>
-        <button class="pill" id="pick" title="Or drag a picture onto the image, or paste one with Ctrl+V">📷 Use your own picture</button>
+        <button class="pill" id="compare" title="Hold, or hold the space bar">Hold for original</button>
       </span>
       <span>
         <span class="pill" id="zoomPill">🔍 Click to zoom</span>
@@ -179,7 +179,6 @@
       </span>
     </div>
     <div id="busy">Computing…</div>
-    <div id="drop">Drop picture</div>
   </div>
 
   <!-- =========================== explanations ============================ -->
@@ -201,6 +200,9 @@
     <details class="tech"><summary>Technical details</summary><table id="stats"></table></details>
   </aside>
 </main>
+
+<!-- shown while a picture is dragged over the window -->
+<div id="drop"><div>Drop the picture anywhere</div></div>
 
 <!-- big view of the blur pattern -->
 <div id="psfModal" class="modal hidden">

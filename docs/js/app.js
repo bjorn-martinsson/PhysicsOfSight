@@ -446,7 +446,6 @@ function explainEye() {
 
 // ------------------------------------------------------------- targets -----
 let uploaded = null, target = { key: null };
-$("pick").onclick = () => $("file").click();
 $("sizes").onclick = e => { const b = e.target.closest("button"); if (b) { S.height = +b.dataset.h; changed("height"); } };
 addEventListener("paste", e => {
   const f = [...(e.clipboardData || {}).files || []].find(f => f.type.startsWith("image/"));
@@ -459,9 +458,21 @@ function loadFile(f) {
   img.src = URL.createObjectURL(f);
 }
 const view = $("view"), out = $("out");
-view.addEventListener("dragover", e => { e.preventDefault(); $("drop").style.display = "flex"; });
-view.addEventListener("dragleave", () => { $("drop").style.display = "none"; });
-view.addEventListener("drop", e => { e.preventDefault(); $("drop").style.display = "none"; const f = e.dataTransfer.files[0]; if (f) loadFile(f); });
+// Drag & drop a picture anywhere on the page. The whole window accepts the drop
+// (so the browser never opens the file itself), and a counter keeps the overlay
+// steady while the pointer moves between elements.
+let dragDepth = 0;
+const carriesFiles = e => [...((e.dataTransfer && e.dataTransfer.types) || [])].includes("Files");
+const dropOverlay = on => { $("drop").style.display = on ? "flex" : "none"; };
+addEventListener("dragenter", e => { if (!carriesFiles(e)) return; e.preventDefault(); dragDepth++; dropOverlay(true); });
+addEventListener("dragover", e => { if (!carriesFiles(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = "copy"; });
+addEventListener("dragleave", e => { if (!carriesFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) dropOverlay(false); });
+addEventListener("drop", e => {
+  if (!carriesFiles(e)) return;
+  e.preventDefault(); dragDepth = 0; dropOverlay(false);
+  const f = [...e.dataTransfer.files].find(f => f.type.startsWith("image/"));
+  if (f) loadFile(f);
+});
 
 // A real face photo can be dropped in with tools/embed_face.py (it writes js/face_photo.js).
 // Without one, an illustrated face is used.
@@ -527,7 +538,9 @@ function layout() {
   Object.assign(out.style, { width: w + "px", height: h + "px" });
   Object.assign($("stage").style, { left: Math.round(left) + "px", top: Math.round(topPx) + "px" });
   out.classList.toggle("zoomed", zoom > 1);
-  $("zoomPill").textContent = zoom > 1 ? `🔍 ${+zoom.toFixed(1)}×  · drag to move · scroll to zoom` : "🔍 Click the picture to zoom";
+  const wheel = pageScrolls() ? "Ctrl + scroll to zoom" : "scroll to zoom";
+  $("zoomPill").textContent = zoom > 1 ? `🔍 ${+zoom.toFixed(1)}×` : "🔍 Click to zoom";
+  $("zoomPill").title = `Click the picture to zoom in (Shift-click or right-click to zoom out), drag to move, ${wheel}.`;
   $("zoomReset").classList.toggle("hidden", zoom === 1);
   const o = $("orig"); if (o) Object.assign(o.style, { width: w + "px", height: h + "px" });
   const [pw, ph] = physicalSize();
@@ -580,7 +593,13 @@ out.addEventListener("pointerup", e => {
   drag = null; out.classList.remove("dragging");
 });
 out.addEventListener("contextmenu", e => { e.preventDefault(); zoomAt(0.5, e.clientX, e.clientY); });
-view.addEventListener("wheel", e => { e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY); }, { passive: false });
+// Scroll wheel zooms the picture. On small windows the page itself scrolls, so
+// there the wheel scrolls the page and Ctrl/Cmd + wheel zooms.
+const pageScrolls = () => document.scrollingElement.scrollHeight > innerHeight + 2;
+view.addEventListener("wheel", e => {
+  if (pageScrolls() && !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault(); zoomAt(e.deltaY < 0 ? 1.25 : 0.8, e.clientX, e.clientY);
+}, { passive: false });
 $("zoomReset").onclick = zoomReset;
 addEventListener("keydown", e => { if (e.key === "Escape") zoomReset(); });
 
