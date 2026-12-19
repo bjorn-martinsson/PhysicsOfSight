@@ -1,16 +1,21 @@
 # PhysicsOfSight
 
-**See the world through the eyes of others**: blurry vision computed from the physics of light, using FFT.
+Ever wondered what a near-sighted person actually sees when they say things are "blurry"?
+
+It turns out you don't have to guess. Blur is pure physics: you can follow the light from an object, through the pupil
+and the lens, to the back of the eye, and compute exactly what lands there.
+
+So I built a website that does just that. Pick an eye, glasses, a distance and something to look at, and see the world
+through the eyes of others.
+
+**[Try it here](https://bjorn-martinsson.github.io/PhysicsOfSight/)**
 
 Many vision problems, like colour blindness, live in how the eye and brain *perceive*, which makes them hard to show to someone else.
 Near-sightedness, far-sightedness and astigmatism are different: they are pure optics. The image that lands on the retina
 is physically blurry, so physics can compute exactly what it looks like.
 
-A physically based simulation of blurry vision. Pick a picture, tell it about an
-eye (near-sighted, astigmatic, long eyeball, small or large pupil, squinting,
-with or without glasses), and it shows you what lands on that person's retina.
-No artistic blur filters: light is propagated as a wave from the target,
-through the pupil, to the back of the eye.
+No artistic blur filters: light is propagated as a wave from the target, through the pupil, to the back of the eye,
+using FFT.
 
 What you can do with it:
 
@@ -48,9 +53,7 @@ as in the old homework assignment: to see the world through the eyes of others.
 > **Disclaimer:** the website, the Python package and the theory write-up in this repository were written by Claude,
 > based on my prompts and my original Python script.
 
-## Try it
-
-You can try it yourself [here](https://bjorn-martinsson.github.io/PhysicsOfSight/).
+## What the page shows
 
 The page has three explanation pictures that update as you move the sliders:
 
