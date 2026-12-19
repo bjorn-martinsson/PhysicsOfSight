@@ -1,0 +1,337 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.4cm]{geometry}
+\usepackage{amsmath,amssymb,mathtools}
+\usepackage{booktabs}
+\usepackage{siunitx}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage[hidelinks]{hyperref}
+
+\newcommand{\vx}{\mathbf{x}}
+\newcommand{\vu}{\mathbf{u}}
+\newcommand{\vth}{\boldsymbol{\theta}}
+\newcommand{\F}{\mathcal{F}}
+\newcommand{\T}{^{\mathsf T}}
+\sisetup{per-mode=symbol}
+
+\title{PhysicsOfSight: the theory\\[4pt]\large How the blur is computed, and why it is fast}
+\author{Written by Claude (an AI model by Anthropic)}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+This note explains what the simulator computes, step by step.
+It starts from the original two-step method (spherical wave $\to$ lens $\to$ angular-spectrum propagation to the retina),
+shows how the Fresnel approximation collapses both steps into \emph{one} Fourier transform of a ``generalized pupil function'',
+and then explains the sampling rules, the image-formation step, and the bookkeeping tricks that make the web app interactive.
+Section~\ref{sec:count} counts exactly how many FFTs are done per update.
+
+\medskip\noindent
+\emph{About this document.} This write-up, and the website it describes, were written by Claude.
+The website grew out of a hand-written Python script, which was itself based on the MATLAB code of a homework problem
+from the optics course FFY091 at Chalmers University of Technology (spring 2015), taught by J\"orgen Bengtsson.
+\end{abstract}
+
+\tableofcontents
+
+% =====================================================================
+\section{Notation and the basic assumption}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+$\lambda$, $k=2\pi/\lambda$ & vacuum wavelength (555\,nm by default) and wave number\\
+$Z$ & distance from the eye to the target\\
+$\vx=(x,y)$ & position in the pupil plane, $x$ to the right, $y$ up\\
+$A(\vx)\in[0,1]$ & pupil: a disc of diameter $D$, optionally cut by the eyelids (a slit)\\
+$d$, $n$ & distance lens $\to$ retina and refractive index inside the eye ($n=1.336$, $n/d=\SI{60}{D}$)\\
+$\vth$ & viewing angle in object space (radians); one picture pixel subtends $\alpha$\\
+$\mathbf P$ & $2\times2$ power matrix of the optics in front of the retina (diopters, \si{\per\metre})\\
+$h(\vth)$ & point-spread function (PSF): the light on the retina from one point of the target\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\paragraph{Incoherent imaging.}
+Light from two different points of a normal scene is uncorrelated, so \emph{intensities} add, not fields.
+If the PSF is the same for every point of the target (true for the few central degrees we look at), the retinal image is a convolution:
+\begin{equation}
+  I_{\text{retina}}(\vth) \;=\; \int O(\vth')\,h(\vth-\vth')\,d^2\theta' \;=\; (O * h)(\vth).
+  \label{eq:conv}
+\end{equation}
+So the whole problem splits in two: (1) compute $h$ for the given eye, (2) convolve the picture with it.
+Working in viewing angles $\vth$ rather than retinal millimetres is deliberate: a retinal position is $\vu=(d/n)\,\vth$
+(inverted), so nothing is lost, and a picture pixel is simply an angle $\alpha=(\text{pixel size})/Z$.
+
+% =====================================================================
+\section{The original method (two propagation steps)}\label{sec:old}
+
+This is how the original Python script (and the homework's MATLAB code before it) computes the PSF.
+\begin{enumerate}[leftmargin=*]
+\item Field from a point source at distance $Z$, evaluated on a grid in the pupil plane (Rayleigh--Sommerfeld):
+\[
+E_0(\vx)=\frac{Z}{i\lambda r^2}\Bigl(1+\frac{i}{kr}\Bigr)e^{ikr},\qquad r=\sqrt{Z^2+|\vx|^2}.
+\]
+\item Multiply by the thin-lens phase and the pupil: $E_1(\vx)=E_0(\vx)\,e^{-\frac{ik}{2}\vx\T\mathbf P\vx}\,A(\vx)$.
+\item Angular-spectrum propagation over the distance $d$ (one forward and one inverse FFT):
+\[
+E_2=\F^{-1}\!\left\{\F\{E_1\}\,e^{i k_z d}\right\},\qquad k_z=\sqrt{n^2k^2-|\boldsymbol\kappa|^2}.
+\]
+\item $h=|E_2|^2$ on the retina grid, resampled to picture pixels, then convolved with the picture.
+\end{enumerate}
+
+\paragraph{Why it needs huge grids.}
+The lens phase $\tfrac{k}{2}P|\vx|^2$ has local spatial frequency $kP|\vx|$, largest at the pupil edge $|\vx|=D/2$.
+Sampling it requires $dx\le \lambda/(PD)$. With $P\approx\SI{60}{D}$, $D=\SI{4}{mm}$ and a window of about $1.5D$,
+\[
+N \gtrsim \frac{1.5\,D}{dx} = 1.5\,\frac{P D^2}{\lambda}\approx 2600 \;\Rightarrow\; N=4096 .
+\]
+Meanwhile the PSF itself (for $\SI{1.5}{D}$ of myopia) covers only about $50\times50$ of those samples:
+the grid is set by the \emph{power of the lens}, not by the size of the blur.
+
+% =====================================================================
+\section{Collapsing everything into one Fourier transform}\label{sec:fresnel}
+
+\subsection{Fresnel approximation}
+The eye is a low-aperture system ($D/2d\approx0.1$), so the paraxial (Fresnel) approximation is excellent.
+Inside a medium of index $n$, propagation over $d$ is
+\[
+E_2(\vu)=\frac{n\,e^{iknd}}{i\lambda d}\,e^{\frac{ikn}{2d}|\vu|^2}\int E_1(\vx)\,e^{\frac{ikn}{2d}|\vx|^2}\,e^{-\frac{ikn}{d}\vx\cdot\vu}\,d^2x ,
+\]
+and the incoming spherical wave is $E_0(\vx)\approx C\,e^{\frac{ik}{2Z}|\vx|^2}$.
+
+\subsection{All quadratic phases add up}
+Inside the integral there are now three quadratic phases in $\vx$: from the source, from the lens and from the propagation.
+They combine into a single one:
+\[
+\frac{k}{2}\,\vx\T\!\Bigl(\tfrac{1}{Z}\mathbf I-\mathbf P+\tfrac{n}{d}\mathbf I\Bigr)\vx \;=\; -\frac{k}{2}\,\vx\T\boldsymbol\Delta\,\vx,
+\qquad
+\boxed{\;\boldsymbol\Delta=\mathbf P-\tfrac{n}{d}\mathbf I-\tfrac1Z\mathbf I\;}
+\]
+$\boldsymbol\Delta$ is the \textbf{focus error} in diopters: positive means the light meets in front of the retina (near-sighted blur),
+zero means perfect focus. The huge $\SI{60}{D}$ lens power and the $n/d$ propagation term cancel \emph{analytically}.
+
+\subsection{The generalized pupil function}
+Writing $\vth=n\vu/d$ (Snell's law turns retinal position into viewing angle), the PSF becomes
+\begin{equation}
+\boxed{\;h(\vth)=\Bigl|\,\F\bigl\{A(\vx)\,e^{-ikW(\vx)}\bigr\}\bigl(\vth/\lambda\bigr)\Bigr|^2,\qquad
+W(\vx)=\tfrac12\,\vx\T\boldsymbol\Delta\vx+a\,|\vx|^4\;}
+\label{eq:psf}
+\end{equation}
+with $\F\{f\}(\boldsymbol\nu)=\int f(\vx)e^{-2\pi i\boldsymbol\nu\cdot\vx}d^2x$.
+$W$ is the \emph{wavefront error}: how far, in metres, the wave arriving at the pupil differs from a perfect sphere that would focus on the retina.
+The $a|\vx|^4$ term is spherical aberration (Section~\ref{sec:sa}).
+\textbf{One Fourier transform, of a smooth and slowly varying function, gives the PSF directly in viewing angles.}
+
+\subsection{Geometric intuition}
+A ray through the pupil point $\vx$ leaves at angle $-\nabla W(\vx)=-\boldsymbol\Delta\vx$ (plus $-4a|\vx|^2\vx$).
+So the blur radius is about $\|\boldsymbol\Delta\|\cdot D/2$: \SI{1}{D} of error with a \SI{4}{mm} pupil gives $\SI{2}{mrad}\approx 7'$.
+Two consequences used in the app:
+\begin{itemize}[leftmargin=*]
+\item \emph{Pupil size} scales the blur linearly: small pupils (sunlight, squinting) give smaller blur, until diffraction ($\sim\lambda/D$) takes over.
+The best aperture for a focus error $\Delta$ is where both are equal: $D^\ast\approx\sqrt{\lambda/\Delta}$ (about \SI{1}{mm} for \SI{0.5}{D}).
+\item \emph{Balanced astigmatism} $\boldsymbol\Delta=\operatorname{diag}(-\delta,+\delta)$ sends $(x,y)\mapsto(\delta x,-\delta y)$: the pupil disc maps onto a disc.
+Geometrically the blur is a circle, not an X; the cross-shaped arms seen in the zoomed-in PSF are a wave (diffraction) effect.
+\end{itemize}
+
+% =====================================================================
+\section{What goes into the focus error}\label{sec:delta}
+
+\subsection{Prescriptions as matrices}
+A prescription ``sphere $S$, cylinder $C$, axis $\varphi$'' has power $S$ along the axis direction and $S+C$ perpendicular to it.
+With $\mathbf n=(-\sin\varphi,\cos\varphi)$ the unit vector perpendicular to the axis,
+\[
+\mathbf P(S,C,\varphi)=S\,\mathbf I+C\,\mathbf n\mathbf n\T .
+\]
+Power matrices of thin lenses in contact simply add. The eigenvalues are the two principal powers; their mean $S+C/2$ is the
+\emph{spherical equivalent}, which is what the ``no astigmatism correction'' buttons use.
+
+\subsection{Vertex distance and magnification}
+A lens of power $F$ a distance $v$ in front of the eye acts, at the eye, like
+\[
+F_{\text{eye}}=\frac{F}{1-vF}\qquad(\text{applied to each principal meridian}).
+\]
+That is why $\SI{-8.25}{D}$ glasses at \SI{12}{mm} equal $\SI{-7.51}{D}$ contact lenses.
+The same lens also changes the angular size of everything by $\mathbf M=(\mathbf I-v\mathbf G)^{-1}$,
+about $9\,\%$ smaller for $\SI{-8.25}{D}$ glasses; the app scales the picture by $\mathbf M$ and uses $\alpha\sqrt{\det\mathbf M}$ as the pixel angle.
+
+\subsection{The eye}
+The eye's own excess power is $\mathbf E=-\mathbf P_{\text{Rx}}$ (the prescription that would correct it, converted to the eye with the vertex formula
+if it was given for glasses), plus the effect of a longer eyeball:
+\[
+E_{\text{axial}}=n\Bigl(\frac1{d_0}-\frac1{d_0+\delta}\Bigr)\approx\frac{n\,\delta}{d_0^2}\approx\SI{2.6}{D} \text{ per mm.}
+\]
+
+\subsection{Putting it together}
+\[
+\boldsymbol\Delta=\mathbf E+\mathbf G_{\text{eye}}-\tfrac1Z\mathbf I+\mathcal A\,\mathbf I\;\bigl(+\,\Delta_{\text{chrom}}(\lambda)\mathbf I\bigr),
+\]
+where $\mathbf G_{\text{eye}}$ are the glasses or contact lenses referred to the eye, and $\mathcal A\in[0,\mathcal A_{\max}]$ is accommodation:
+the eye refocuses to make the mean of $\boldsymbol\Delta$ as close to zero as its focusing range allows.
+``Perfect glasses for this distance'' add $\max(0,\,1/Z-\mathcal A_{\max})$ diopters of reading power (the ADD of a prescription).
+The optional colour mode adds the eye's chromatic focus error (Thibos et al.~1992):
+$\Delta_{\text{chrom}}(\lambda)=-\bigl[R(\lambda)-R(\SI{555}{nm})\bigr]$, $R(\lambda)=1.68524-633.46/(\lambda_{\text{nm}}-214.102)$,
+about \SI{+0.7}{D} for blue and \SI{-0.25}{D} for red.
+
+\subsection{Spherical aberration}\label{sec:sa}
+Real eyes focus the pupil edge slightly too strongly. The Zernike coefficient $c_4^0$ (typical \SI{0.1}{\micro m}, defined over a \SI{6}{mm} pupil)
+contributes $c_4^0\sqrt5\,(6\rho^4-6\rho^2+1)$; its $\rho^4$ part is the $a|\vx|^4$ term in~\eqref{eq:psf} with
+$a=6\sqrt5\,c_4^0/(\SI{3}{mm})^4$. (The $\rho^2$ and constant parts are just a focus shift and a piston.)
+
+% =====================================================================
+\section{Sampling the single FFT}\label{sec:sampling}
+
+The FFT of~\eqref{eq:psf} uses $N\times N$ pupil samples with spacing $dx$ (window $L=N\,dx$).
+The output then has angular spacing $\delta\theta=\lambda/L$ and covers a field of view $N\,\delta\theta=\lambda/dx$.
+Three requirements fix the grid:
+
+\begin{enumerate}[leftmargin=*,label=(\alph*)]
+\item \textbf{Output lands on the picture's pixels.} Choose $\delta\theta=\alpha/q$ with an odd integer $q$: every picture pixel is then
+integrated over $q\times q$ sub-samples (a real detector pixel integrates light, it does not point-sample it). No resampling is ever needed.
+\item \textbf{The window holds the pupil}, with room to spare: $L\ge 2D$ ideally (the intensity $|\cdot|^2$ has twice the bandwidth of the field,
+so this is Nyquist for $h$), and never below $1.1D$:
+\[
+q_{\text{ideal}}=\Bigl\lceil \tfrac{2D\alpha}{\lambda}\Bigr\rceil_{\text{odd}},\qquad q_{\min}=\Bigl\lceil \tfrac{1.1D\alpha}{\lambda}\Bigr\rceil_{\text{odd}} .
+\]
+\item \textbf{The field of view holds the blur.} The PSF reaches out to
+\[
+\theta_{\max}=1.25\,\|\boldsymbol\Delta\|\,\tfrac D2+4|a|\bigl(\tfrac D2\bigr)^3+\frac{8\lambda}{D_{\min}}
+\]
+(geometric blur with margin, plus a few diffraction rings; $D_{\min}$ is the slit height when squinting).
+With $K=\lceil\theta_{\max}/\alpha\rceil+1$ the kernel has $2K+1$ pixels across and
+\[
+N=2^{\lceil\log_2 q(2K+1)\rceil}.
+\]
+This is the same as asking that the wavefront phase is sampled finely enough, $k\,|\nabla W|\,dx<\pi$.
+\end{enumerate}
+
+\paragraph{The key difference.} $N$ now scales with the \emph{residual} error $\|\boldsymbol\Delta\|$ (plus diffraction),
+not with the full lens power $P$. Concrete numbers for the eye chart at \SI{6}{m}, 900 pixels tall ($\alpha=0.33'$), \SI{4}{mm} pupil:
+\begin{center}
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Eye & $\|\boldsymbol\Delta\|$ & $K$ & $q$ & $N$ (new) & $N$ (old method)\\
+\midrule
+perfect glasses & \SI{0}{D} & 20 & 3 & 128 & 4096\\
+$\SI{-1.5}{D}$, no glasses & \SI{1.33}{D} & 54 & 3 & 512 & 4096\\
+\bottomrule
+\end{tabular}
+\end{center}
+A $128^2$ FFT has about $1000\times$ fewer points than a $4096^2$ one.
+
+\paragraph{Edge cases.}
+\begin{itemize}[leftmargin=*]
+\item If $\theta_{\max}<\alpha/2$ the whole PSF fits inside one picture pixel and the kernel is just $[1]$.
+\item If even $q_{\min}$ exceeds the FFT budget, but $q_{\min}=1$, the PSF is computed on an $m$-times coarser angular grid and interpolated up.
+\item The pupil edge is anti-aliased: a sample on the rim transmits the fraction of its cell inside the pupil, $A=\operatorname{clip}\bigl((R-|\vx|)/dx+\tfrac12,0,1\bigr)$.
+This keeps small grids accurate.
+\end{itemize}
+
+% =====================================================================
+\section{From PSF to picture}\label{sec:image}
+
+\begin{enumerate}[leftmargin=*]
+\item \textbf{Linear light.} Picture values are sRGB-encoded; light adds linearly. Each channel is decoded,
+$c_{\text{lin}}=\bigl((c+0.055)/1.055\bigr)^{2.4}$ (with a linear toe), convolved, and encoded again.
+\item \textbf{Pixel angle.} $\alpha=H_{\text{real}}/(N_{\text{rows}}\,Z)$, times $\sqrt{\det\mathbf M}$ when wearing glasses.
+\item \textbf{FFT convolution.} The picture is placed in an $M_x\times M_y$ array with $M_x=2^{\lceil\log_2(w+2K)\rceil}$ (same for $y$), and the
+border is filled by repeating the edge pixels. The kernel is placed with its centre at index $(0,0)$ (wrapped). Then
+$O*h=\F^{-1}\{\F\{O\}\cdot\F\{h\}\}$.
+\item \textbf{Two channels for the price of one.} For real arrays $r$, $g$, put $z=r+ig$. Since $\F\{r\}$ and $\F\{g\}$ are Hermitian,
+\[
+\F\{r\}[\mathbf k]=\tfrac12\bigl(Z[\mathbf k]+\overline{Z[-\mathbf k]}\bigr),\qquad
+\F\{g\}[\mathbf k]=\tfrac1{2i}\bigl(Z[\mathbf k]-\overline{Z[-\mathbf k]}\bigr).
+\]
+With one real kernel $h$, even simpler: $\F^{-1}\{Z\cdot H\}=r*h+i\,(g*h)$, so one inverse FFT returns both blurred channels
+(real and imaginary part). With per-colour kernels (colour mode) the unpacking formulas above give
+$S=\F\{r\}H_R+i\,\F\{g\}H_G$, again one inverse FFT for red and green.
+\item \textbf{Caching.} $\F\{O\}$ depends only on the picture and the padded size, so it is computed once and reused for every slider move.
+\item \textbf{Very blurry cases.} Detail much finer than the blur cannot survive it. If the kernel would be wider than 40 pixels,
+the picture is first averaged over $f\times f$ blocks, $f=\lfloor K/20\rfloor$ (at most 16), the blur is computed there, and the result is scaled back up.
+The blur size is estimated from $\theta_{\max}$ \emph{before} any FFT, so the PSF is computed only once.
+\item \textbf{Preview.} While a slider is being dragged, everything runs on a copy of the picture at most 420 pixels tall, with an FFT budget of $256$ for the PSF;
+the full-resolution picture follows when the slider is released. All of this runs in a background Web Worker, so the page never freezes.
+\end{enumerate}
+
+% =====================================================================
+\section{How many FFTs per update}\label{sec:count}
+
+One ``update'' is: a setting changed $\to$ new picture on screen.
+Below, $N$ is the PSF grid (typically $128$--$512$) and $M$ the padded picture (typically $1024^2$ for a 900-pixel picture).
+A 2D FFT of $n$ points costs about $5\,n\log_2 n$ floating-point operations.
+
+\begin{center}\small
+\begin{tabular}{@{}p{5.6cm}cp{3.2cm}c@{}}
+\toprule
+Situation & PSF FFTs ($N^2$) & Picture FFTs ($M^2$) & Once per picture\\
+\midrule
+Grey picture (spoke target) & 1 & 2 (kernel, inverse) & 1\\
+Colour picture (all other built-in pictures, photos) & 1 & 3 (kernel, 2 inverse) & 2 ($r{+}ig$, $b$)\\
+Colour picture, colour mode (3 wavelengths) & 3 & 5 (3 kernels, 2 inverse) & 2\\
+``Zoomed in'' blur view open & $+1$ (up to $2048^2$) & -- & --\\
+\midrule
+Original script, every run & 2 ($\approx4096^2$) & 7 (3 picture, 1 kernel, 3 inverse) & --\\
+\bottomrule
+\end{tabular}
+\end{center}
+
+So a typical slider move on the eye chart costs \textbf{one small FFT} ($128^2$--$512^2$) for the PSF and \textbf{three} picture-sized FFTs (the chart's green and red bars make it a colour picture).
+The original method spent two $4096^2$ FFTs on the PSF alone (each about $2\times10^{9}$ operations, against $10^{6}$ to $2\times10^{7}$ now),
+then a slow pixel-by-pixel resampling loop, and redid the picture's FFTs every time.
+
+% =====================================================================
+\section{The whole algorithm, step by step}
+
+\begin{center}
+\begin{tikzpicture}[node distance=5mm and 6mm, every node/.style={font=\small},
+  box/.style={draw, rounded corners, align=center, inner sep=4pt, minimum height=9mm},
+  arr/.style={-{Stealth[length=2mm]}}]
+\node[box] (rx) {eye, glasses,\\ distance, pupil};
+\node[box, right=of rx] (delta) {focus error\\ $\boldsymbol\Delta$, $W(\vx)$};
+\node[box, right=of delta] (grid) {choose grid\\ $q$, $K$, $N$};
+\node[box, right=of grid] (psf) {1 FFT:\\ $h=|\F\{Ae^{-ikW}\}|^2$};
+\node[box, below=of psf] (bin) {bin $q\times q$\\ $\to$ kernel};
+\node[box, left=of bin] (conv) {$\F^{-1}\{\F\{O\}\cdot\F\{h\}\}$\\ (cached $\F\{O\}$)};
+\node[box, left=of conv] (srgb) {linear $\to$ sRGB,\\ scale by $\mathbf M$};
+\node[box, left=of srgb] (show) {picture\\ on screen};
+\draw[arr] (rx)--(delta); \draw[arr] (delta)--(grid); \draw[arr] (grid)--(psf); \draw[arr] (psf)--(bin);
+\draw[arr] (bin)--(conv); \draw[arr] (conv)--(srgb); \draw[arr] (srgb)--(show);
+\end{tikzpicture}
+\end{center}
+
+\begin{enumerate}[leftmargin=*]
+\item Convert the eye's prescription, eyeball length, glasses (with vertex distance) and target distance into the $2\times2$ focus error $\boldsymbol\Delta$; let the eye accommodate.
+\item Pixel angle $\alpha$ from the picture's real size and distance (and glasses magnification).
+\item Blur extent $\theta_{\max}$ $\to$ kernel half-width $K$, sub-sampling $q$, FFT size $N$ (Section~\ref{sec:sampling}). If $K>40$, switch to a block-averaged copy of the picture.
+\item Fill the $N\times N$ array with $A(\vx)\,e^{-ikW(\vx)}$ (anti-aliased pupil and eyelids), one FFT, take $|\cdot|^2$.
+\item Sum $q\times q$ blocks around the centre into a $(2K{+}1)^2$ kernel; normalize to total 1.
+\item FFT the kernel at the padded picture size, multiply with the cached picture spectrum, one inverse FFT per two channels.
+\item Back to sRGB, apply the glasses' magnification, draw.
+\end{enumerate}
+
+% =====================================================================
+\section{Validation}
+
+\begin{itemize}[leftmargin=*]
+\item \texttt{tests/test\_physics.py} brute-forces the PSF the original way (exact Rayleigh--Sommerfeld spherical wave, aberration-free lens,
+angular-spectrum propagation on a $2048^2$ grid) and compares with~\eqref{eq:psf} on the \emph{smallest} grid the fast method would choose.
+For perfect focus, \SI{1}{D} and \SI{3}{D} of myopia, \SI{0.75}{D} of oblique astigmatism and squinting, the normalized PSFs differ by 1--2\,\% (L1 distance).
+\item A purely quadratic ``thin lens'' combined with exact propagation adds about $0.03$ waves of spherical aberration of its own; that, not the Fresnel
+approximation, was the largest difference in early tests.
+\item The JavaScript code in the web app reproduces the Python package to $10^{-15}$.
+\end{itemize}
+
+% =====================================================================
+\section*{Appendix: corrections to the original script}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Intensity is $|E|^2$}, not $|E|$. Using $|E|$ makes faint halos far too strong.
+\item \textbf{Blur in linear light}, not on sRGB values; blurring sRGB numbers darkens edges.
+\item \textbf{Glasses include the vertex distance}, astigmatism is handled with power matrices, and the eye accommodates.
+\end{itemize}
+
+\end{document}

@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PhysicsOfSight: see the world through the eyes of others</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>PhysicsOfSight</h1>
+  <p>See the world through the eyes of others: blurry vision computed from the physics of light, using FFT.</p>
+  <span class="info about" tabindex="0">?<span class="bubble">
+    <p><b>Why can this be simulated at all?</b> Many vision problems, like colour blindness, happen in how the eye and brain <i>perceive</i>, so it's hard to show someone else what they feel like.</p>
+    <p>Near-sightedness, far-sightedness and astigmatism are different: they're pure optics. The picture that lands on the retina is physically blurry, and physics can compute exactly how blurry.</p>
+    <p>This site follows the light from each point of the picture as a wave: through the pupil, the lens and (if worn) glasses, to the back of the eye. A Fast Fourier Transform (FFT) does the wave propagation, and another FFT blurs the whole picture with the result.</p>
+  </span></span>
+</header>
+
+<main>
+  <!-- ============================== controls ============================== -->
+  <aside id="controls">
+    <section>
+      <h2>What are you looking at? <button class="reset" data-reset="target dist chartScale height letter signtext">reset</button></h2>
+      <select data-select="target">
+        <option value="chart">Eye chart (Snellen)</option>
+        <option value="sign">Road sign (your own text)</option>
+        <option value="book">Book page, read up close</option>
+        <option value="price">Price tag in a shop</option>
+        <option value="face">A face across the room</option>
+        <option value="board">Whiteboard in a lecture hall</option>
+        <option value="spokes">Spoke target (astigmatism test)</option>
+        <option value="picture">Your own picture…</option>
+      </select>
+      <div data-slider="dist" data-label="Distance"></div>
+      <div data-show="target=chart"><div data-slider="chartScale" data-label="Chart size"></div></div>
+      <div data-show="target=spokes|picture|book|price|face|board"><div data-slider="height" data-label="Real height"></div></div>
+      <div data-show="target=sign">
+        <textarea data-text="signtext" rows="2"></textarea>
+        <div data-slider="letter" data-label="Letter height"></div>
+      </div>
+      <div data-show="target=picture">
+        <div class="btns" id="sizes">
+          <button data-h="0.15">Phone 15 cm</button><button data-h="0.3">A4 page</button><button data-h="1">Poster 1 m</button>
+          <button data-h="2.1">Door 2 m</button><button data-h="10">House 10 m</button>
+        </div>
+        <p class="hint">Set "Real height" to how tall the scene in the picture really is.</p>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+    </section>
+
+    <section>
+      <h2>The eye <button class="reset" data-reset="sph astig cyl axis long axial">reset</button></h2>
+      <details id="rxbox" class="rxbox">
+        <summary>Enter my prescription from the optician</summary>
+        <label class="toggle"><input type="checkbox" data-bool="rxAstig"> My prescription has CYL and AXIS (astigmatism)</label>
+        <table class="rx">
+          <tr><th></th><th>SPH</th><th data-show="rxAstig">CYL</th><th data-show="rxAstig">AXIS</th><th></th></tr>
+          <tr><td>Right</td><td><input data-rx="rxR" data-i="0"></td>
+              <td data-show="rxAstig"><input data-rx="rxR" data-i="1"></td><td data-show="rxAstig"><input data-rx="rxR" data-i="2"></td>
+              <td><button class="primary" data-eye="R">Show</button></td></tr>
+          <tr><td>Left</td><td><input data-rx="rxL" data-i="0"></td>
+              <td data-show="rxAstig"><input data-rx="rxL" data-i="1"></td><td data-show="rxAstig"><input data-rx="rxL" data-i="2"></td>
+              <td><button class="primary" data-eye="L">Show</button></td></tr>
+        </table>
+        <div class="row"><label>It is for</label>
+          <select data-select="rxKind"><option value="glasses">glasses</option><option value="contacts">contact lenses</option></select></div>
+        <div class="row"><label>ADD (if any)</label><input data-text="rxAdd" class="rxadd"></div>
+        <p class="hint">Copy the numbers as written (right/left is also called OD/OS). Empty means 0. Commas, "plano" and plus-cylinder notation are fine.
+          ADD is the extra reading power for older eyes and sets the focusing range. "Show" displays that eye <b>without</b> correction; press "Perfect glasses" to compare.</p>
+        <p class="hint rxmsg" id="rxMsg"></p>
+      </details>
+      <select id="preset"></select>
+      <div data-slider="sph" data-label="Sphere" class="main"></div>
+      <div class="seg refwhat"><span>Given</span><button data-ref="eye">at the eye</button><button data-ref="glasses">for glasses</button>
+        <span class="info" tabindex="0">i<span class="bubble">
+        <p><b>Where is the error measured?</b> "At the eye" is the error of the eye itself. It is also what a contact lens prescription says.</p>
+        <p>A glasses prescription is for a lens about 12 mm in front of the eye, so its numbers are a bit stronger for near-sighted eyes (and weaker for far-sighted ones). For example, −8.25 for glasses is −7.51 at the eye. Below about ±4 D the difference is less than 0.25 D.</p>
+        <p>Switching converts the numbers, so the eye itself stays the same.</p>
+        </span></span></div>
+      <p class="hint" id="sphText"></p>
+
+      <label class="toggle"><input type="checkbox" data-bool="astig"> Astigmatism</label>
+      <div data-show="astig" class="sub">
+        <div data-slider="cyl" data-label="Cylinder"></div>
+        <div data-slider="axis" data-label="Axis"></div>
+        <p class="hint" id="astigText"></p>
+      </div>
+
+      <label class="toggle"><input type="checkbox" data-bool="long"> Longer eyeball than normal</label>
+      <div data-show="long" class="sub">
+        <div data-slider="axial" data-label="Longer by"></div>
+        <p class="hint" id="axialText"></p>
+      </div>
+    </section>
+
+    <section>
+      <h2>Pupil <button class="reset" data-reset="pupil squint slit slitang">reset</button></h2>
+      <div class="btns" id="light">
+        <button data-p="2">☀ Sunny</button><button data-p="4">Indoors</button><button data-p="5.5">Dusk</button><button data-p="7.5">☾ Night</button>
+      </div>
+      <div data-slider="pupil" data-label="Diameter"></div>
+      <label class="toggle"><input type="checkbox" data-bool="squint"> Squint</label>
+      <div data-show="squint" class="sub">
+        <div data-slider="slit" data-label="Eyelid gap"></div>
+        <div data-slider="slitang" data-label="Tilt"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Glasses or contact lenses <button class="reset" data-reset="gon gkind gsph gastig gcyl gaxis">reset</button></h2>
+      <div class="needs" id="needs"></div>
+      <div class="fixgrid">
+        <button class="fixbtn" data-fix="glasses"><b>Perfect glasses</b></button>
+        <button class="fixbtn" data-fix="contacts"><b>Perfect contacts</b></button>
+        <button class="fixbtn" data-fix="glasses" data-sphere><b>Perfect glasses</b><small>no astigmatism correction</small></button>
+        <button class="fixbtn" data-fix="contacts" data-sphere><b>Perfect contacts</b><small>no astigmatism correction</small></button>
+      </div>
+      <div class="seg forwhat"><span>Perfect for</span><button data-for="far">far away</button><button data-for="near">this distance</button>
+        <span class="info" tabindex="0">i<span class="bubble">
+        <p><b>"Perfect" depends on what you look at.</b> A normal prescription is made for far away. A young eye refocuses by itself for near things, so the same glasses work for reading too.</p>
+        <p>From about 45, the eye's lens stiffens and can't refocus enough (presbyopia). Then glasses made for far away are not enough up close, and the eye needs extra power for reading: reading glasses, bifocals or varifocals. On a prescription this extra power is the ADD.</p>
+        <p>"This distance" makes glasses that are sharp at the current distance, using whatever focusing range the eye still has.</p>
+        </span></span></div>
+      <p class="hint" id="fixHint"></p>
+      <label class="toggle"><input type="checkbox" data-bool="gon"> Wear them</label>
+      <div data-show="gon" class="sub">
+        <div class="seg kind"><button data-kind="glasses">Glasses</button><button data-kind="contacts">Contact lenses</button></div>
+        <div data-slider="gsph" data-label="Sphere"></div>
+        <label class="toggle"><input type="checkbox" data-bool="gastig"> Astigmatism correction</label>
+        <div data-show="gastig">
+          <div data-slider="gcyl" data-label="Cylinder"></div>
+          <div data-slider="gaxis" data-label="Axis"></div>
+        </div>
+        <p class="hint" id="magText"></p>
+      </div>
+    </section>
+
+    <section>
+      <details>
+        <summary>Advanced</summary>
+        <div data-slider="acc" data-label="Focusing range"></div>
+        <p class="hint">How much the eye can refocus for close things (accommodation): about 10 D at age 20, 1 D at 55. It refocuses automatically.</p>
+        <div data-slider="vertex" data-label="Glasses distance"></div>
+        <p class="hint">How far glasses sit in front of the eye (usually 12 mm). Contact lenses always sit at 0.</p>
+        <div data-slider="sa" data-label="Spherical aberr."></div>
+        <p class="hint">Extra blur at the edge of the pupil, typically 0.1 µm. Makes big pupils (night) even worse.</p>
+        <label class="toggle"><input type="checkbox" data-bool="chroma"> Colour blur (eye focuses blue and red differently)</label>
+        <div class="row"><label>Eye model</label>
+          <select data-select="model"><option value="reduced">Real eye (22 mm, fluid-filled)</option><option value="hupp">Homework air eye (20 mm)</option></select></div>
+        <div class="row"><label>Resolution</label>
+          <select data-select="quality"><option value="600">600 px (fast)</option><option value="900">900 px</option><option value="1300">1300 px</option><option value="1800">1800 px</option><option value="2600">2600 px (slow)</option></select></div>
+      </details>
+    </section>
+
+    <section class="btns">
+      <button id="resetAll">Reset everything</button>
+      <button id="share">Copy link</button>
+      <button id="save">Save image</button>
+    </section>
+  </aside>
+
+  <!-- =============================== picture =============================== -->
+  <div id="view">
+    <div id="stage">
+      <canvas id="out"></canvas>
+      <div id="rowlabels"></div>
+      <div id="dimH" class="dim v"><span></span></div>
+      <div id="dimW" class="dim h"><span></span></div>
+    </div>
+    <div id="viewbar">
+      <span>
+        <button class="pill" id="compare" title="Hold, or hold the space bar">Hold to see the original</button>
+        <button class="pill" id="pick" title="Or drag a picture onto the image, or paste one with Ctrl+V">📷 Use your own picture</button>
+      </span>
+      <span>
+        <span class="pill" id="zoomPill">🔍 Click to zoom</span>
+        <button class="pill hidden" id="zoomReset">Reset zoom</button>
+      </span>
+    </div>
+    <div id="busy">Computing…</div>
+    <div id="drop">Drop picture</div>
+  </div>
+
+  <!-- =========================== explanations ============================ -->
+  <aside id="explain">
+    <h2>What happens in the eye</h2>
+    <canvas id="eye" class="figure"></canvas>
+    <div id="eyeStatus" class="status"></div>
+    <div id="eyeText" class="eyetext"></div>
+
+    <h2>Blur of a single point
+      <span class="seg"><button data-zoom="true" class="on">as in picture</button><button data-zoom="fit">zoomed in</button><button id="psfLog" title="Show faint light too (logarithmic brightness)">faint light</button></span></h2>
+    <canvas id="psf" class="figure" title="Click to enlarge"></canvas>
+    <p class="caption" id="psfText"></p>
+
+    <h2>Pupil, seen from the front</h2>
+    <canvas id="pupilmap" class="figure small"></canvas>
+    <p class="caption" id="pupilText"></p>
+
+    <details class="tech"><summary>Technical details</summary><table id="stats"></table></details>
+  </aside>
+</main>
+
+<!-- big view of the blur pattern -->
+<div id="psfModal" class="modal hidden">
+  <div class="modalbox">
+    <div class="modalbar"><b>Blur of a single point</b>
+      <span class="hint" id="psfModalNote"></span><button id="psfLog2">faint light</button><button id="psfModalClose">Close ✕</button></div>
+    <canvas id="psfBig"></canvas>
+  </div>
+</div>
+
+<script src="js/physics.js"></script>
+<script src="js/worker.js"></script>
+<script src="js/face_photo.js"></script>
+<script src="js/targets.js"></script>
+<script src="js/diagram.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

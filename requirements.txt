@@ -1,0 +1,4 @@
+numpy
+pillow
+matplotlib  # only for examples/make_gallery.py
+pytest      # optional, for tests
