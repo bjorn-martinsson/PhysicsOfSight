@@ -54,27 +54,8 @@
     </section>
 
     <section>
-      <h2>The eye <button class="reset" data-reset="sph astig cyl axis long axial">reset</button></h2>
-      <details id="rxbox" class="rxbox">
-        <summary>Enter my prescription from the optician</summary>
-        <label class="toggle"><input type="checkbox" data-bool="rxAstig"> My prescription has CYL and AXIS (astigmatism)</label>
-        <table class="rx">
-          <tr><th></th><th>SPH</th><th data-show="rxAstig">CYL</th><th data-show="rxAstig">AXIS</th><th></th></tr>
-          <tr><td>Right</td><td><input data-rx="rxR" data-i="0"></td>
-              <td data-show="rxAstig"><input data-rx="rxR" data-i="1"></td><td data-show="rxAstig"><input data-rx="rxR" data-i="2"></td>
-              <td><button class="primary" data-eye="R">Show</button></td></tr>
-          <tr><td>Left</td><td><input data-rx="rxL" data-i="0"></td>
-              <td data-show="rxAstig"><input data-rx="rxL" data-i="1"></td><td data-show="rxAstig"><input data-rx="rxL" data-i="2"></td>
-              <td><button class="primary" data-eye="L">Show</button></td></tr>
-        </table>
-        <div class="row"><label>It is for</label>
-          <select data-select="rxKind"><option value="glasses">glasses</option><option value="contacts">contact lenses</option></select></div>
-        <div class="row"><label>ADD (if any)</label><input data-text="rxAdd" class="rxadd"></div>
-        <p class="hint">Copy the numbers as written (right/left is also called OD/OS). Empty means 0. Commas, "plano" and plus-cylinder notation are fine.
-          ADD is the extra reading power for older eyes and sets the focusing range. "Show" displays that eye <b>without</b> correction; press "Perfect glasses" to compare.</p>
-        <p class="hint rxmsg" id="rxMsg"></p>
-      </details>
-      <select id="preset"></select>
+      <h2>The eye <button class="reset" data-reset="sph astig cyl axis long axial presby acc">reset</button></h2>
+      <div class="row presetrow"><label for="preset">Preset</label><select id="preset"></select></div>
       <div data-slider="sph" data-label="Sphere" class="main"></div>
       <div class="seg refwhat"><span>Given</span><button data-ref="eye">at the eye</button><button data-ref="glasses">for glasses</button>
         <span class="info" tabindex="0">i<span class="bubble">
@@ -96,18 +77,10 @@
         <div data-slider="axial" data-label="Longer by"></div>
         <p class="hint" id="axialText"></p>
       </div>
-    </section>
-
-    <section>
-      <h2>Pupil <button class="reset" data-reset="pupil squint slit slitang">reset</button></h2>
-      <div class="btns" id="light">
-        <button data-p="2">☀ Sunny</button><button data-p="4">Indoors</button><button data-p="5.5">Dusk</button><button data-p="7.5">☾ Night</button>
-      </div>
-      <div data-slider="pupil" data-label="Diameter"></div>
-      <label class="toggle"><input type="checkbox" data-bool="squint"> Squint</label>
-      <div data-show="squint" class="sub">
-        <div data-slider="slit" data-label="Eyelid gap"></div>
-        <div data-slider="slitang" data-label="Tilt"></div>
+      <label class="toggle"><input type="checkbox" data-bool="presby"> Presbyopia (older eye, can't refocus well)</label>
+      <div data-show="presby" class="sub">
+        <div data-slider="acc" data-label="Focusing range"></div>
+        <p class="hint" id="accText"></p>
       </div>
     </section>
 
@@ -141,10 +114,21 @@
     </section>
 
     <section>
+      <h2>Pupil <button class="reset" data-reset="pupil squint slit slitang">reset</button></h2>
+      <div class="btns" id="light">
+        <button data-p="2">☀ Sunny</button><button data-p="4">Indoors</button><button data-p="5.5">Dusk</button><button data-p="7.5">☾ Night</button>
+      </div>
+      <div data-slider="pupil" data-label="Diameter"></div>
+      <label class="toggle"><input type="checkbox" data-bool="squint"> Squint</label>
+      <div data-show="squint" class="sub">
+        <div data-slider="slit" data-label="Eyelid gap"></div>
+        <div data-slider="slitang" data-label="Tilt"></div>
+      </div>
+    </section>
+
+    <section>
       <details>
         <summary>Advanced</summary>
-        <div data-slider="acc" data-label="Focusing range"></div>
-        <p class="hint">How much the eye can refocus for close things (accommodation): about 10 D at age 20, 1 D at 55. It refocuses automatically.</p>
         <div data-slider="vertex" data-label="Glasses distance"></div>
         <p class="hint">How far glasses sit in front of the eye (usually 12 mm). Contact lenses always sit at 0.</p>
         <div data-slider="sa" data-label="Spherical aberr."></div>
@@ -174,9 +158,10 @@
     </div>
     <div id="viewbar">
       <span>
-        <button class="pill" id="compare" title="Hold, or hold the space bar">Hold for original</button>
+        <button class="pill" id="compare" title="Hold, or hold the space bar" oncontextmenu="return false">Hold for original</button>
       </span>
       <span>
+        <span class="seg sizeseg"><button class="pill" id="realSize" title="As big as the real thing looks: from about 60 cm in front of a normal screen, or with a phone held about 35 cm away">Real size</button><button class="pill" id="fitSize" title="Fit the whole picture in the window">Fit</button></span>
         <span class="pill" id="zoomPill">🔍 Click to zoom</span>
         <button class="pill hidden" id="zoomReset">Reset zoom</button>
       </span>

@@ -16,9 +16,10 @@ const DEFAULTS = {
   sph: -1.5, rxRef: "eye", astig: false, cyl: -1, axis: 180, long: false, axial: 1,
   pupil: 4, squint: false, slit: 1.6, slitang: 0,
   gon: false, gkind: "glasses", gfor: "far", gsph: -1.5, gastig: false, gcyl: -1, gaxis: 180,
-  acc: 2, vertex: 12, sa: 0.1, chroma: false, model: "reduced", quality: "900",
-  rxR: ",,", rxL: ",,", rxAstig: false, rxKind: "glasses", rxAdd: "",   // the prescription form (as typed)
+  presby: false, acc: 1.5, vertex: 12, sa: 0.1, chroma: false, model: "reduced", quality: "900",
 };
+// Focusing range when "presbyopia" is off: a young adult eye (about age 25).
+const YOUNG_ACC = 10;
 let S = { ...DEFAULTS };
 
 const signed = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
@@ -38,17 +39,17 @@ const SLIDERS = {
   chartScale: { values: steps([0.25, 2, 0.05], [2, 4, 0.25]), fmt: v => `${Math.round(v * 100)} %`, edit: { unit: "%", scale: 100, lo: 1, hi: 10000 } },
   height:     { values: steps([0.01, 0.1, 0.01], [0.1, 1, 0.05], [1, 3, 0.1], [3, 10, 0.5], [10, 30, 1]), fmt: fmtSize, edit: { unit: "m", scale: 1, lo: 0.001, hi: 1000 } },
   letter:     { values: steps([0.001, 0.01, 0.0005], [0.01, 0.1, 0.005], [0.1, 0.5, 0.01], [0.5, 1, 0.05]), fmt: fmtSize, edit: { unit: "cm", scale: 100, lo: 0.01, hi: 1000 } },
-  sph:        { min: -15, max: 8, step: 0.25, fmt: dioptre, edit: { unit: "D", lo: -30, hi: 20 } },
-  cyl:        { min: -6, max: 0, step: 0.25, fmt: dioptre, edit: { unit: "D", lo: -10, hi: 0 } },
+  sph:        { min: -10, max: 6, step: 0.25, fmt: dioptre, nudge: true, edit: { unit: "D", lo: -30, hi: 20 } },
+  cyl:        { min: -4, max: 0, step: 0.25, fmt: dioptre, nudge: true, edit: { unit: "D", lo: -10, hi: 0 } },
   axis:       { min: 1, max: 180, step: 1, fmt: v => `${v.toFixed(0)}°`, edit: { unit: "°", lo: 0, hi: 180 } },
   axial:      { min: -2, max: 3, step: 0.1, fmt: v => `${signed(v)} mm`, edit: { unit: "mm", lo: -5, hi: 8 } },
   pupil:      { min: 1, max: 8, step: 0.5, fmt: v => `${v.toFixed(1)} mm`, edit: { unit: "mm", lo: 0.3, hi: 9 } },
   slit:       { min: 0.25, max: 8, step: 0.25, fmt: v => `${v.toFixed(2)} mm`, edit: { unit: "mm", lo: 0.1, hi: 9 } },
   slitang:    { min: 0, max: 180, step: 5, fmt: v => `${v.toFixed(0)}°`, edit: { unit: "°", lo: 0, hi: 180 } },
-  gsph:       { min: -15, max: 8, step: 0.25, fmt: dioptre, edit: { unit: "D", lo: -30, hi: 20 } },
-  gcyl:       { min: -6, max: 0, step: 0.25, fmt: dioptre, edit: { unit: "D", lo: -10, hi: 0 } },
+  gsph:       { min: -10, max: 6, step: 0.25, fmt: dioptre, nudge: true, edit: { unit: "D", lo: -30, hi: 20 } },
+  gcyl:       { min: -4, max: 0, step: 0.25, fmt: dioptre, nudge: true, edit: { unit: "D", lo: -10, hi: 0 } },
   gaxis:      { min: 1, max: 180, step: 1, fmt: v => `${v.toFixed(0)}°`, edit: { unit: "°", lo: 0, hi: 180 } },
-  acc:        { min: 0, max: 10, step: 0.25, fmt: v => `${v.toFixed(2)} D`, edit: { unit: "D", lo: 0, hi: 15 } },
+  acc:        { min: 0, max: 6, step: 0.25, fmt: v => `${v.toFixed(2)} D`, nudge: true, edit: { unit: "D", lo: 0, hi: 15 } },
   vertex:     { min: 0, max: 20, step: 1, fmt: v => `${v.toFixed(0)} mm`, edit: { unit: "mm", lo: 0, hi: 40 } },
   sa:         { min: 0, max: 0.5, step: 0.01, fmt: v => `${v.toFixed(2)} µm`, edit: { unit: "µm", lo: 0, hi: 2 } },
 };
@@ -65,24 +66,39 @@ const TARGETS = {
 };
 const NOUN = { book: "page", price: "label", face: "head", board: "board", spokes: "target", picture: "picture" };
 
+// Each preset describes the eye completely, so the menu can tell which one is
+// showing (any other eye is "Custom").
+const EYE_KEYS = ["sph", "astig", "cyl", "axis", "long", "axial", "presby", "acc"];
+const eye = o => ({ sph: 0, astig: false, long: false, presby: false, ...o });
 const PRESETS = [
-  ["Perfect eye", { sph: 0, astig: false, long: false, acc: 4 }],
-  ["Slightly near-sighted (−0.75)", { sph: -0.75, astig: false, long: false }],
-  ["Near-sighted (−1.50)", { sph: -1.5, astig: false, long: false }],
-  ["Quite near-sighted (−4.00)", { sph: -4, astig: false, long: false }],
-  ["Strong myopia + astigmatism (−8.25 −1.25 × 10)", { sph: -8.25, astig: true, cyl: -1.25, axis: 10, long: false }],
-  ["Astigmatism only (−1.50 × 180)", { sph: 0, astig: true, cyl: -1.5, axis: 180, long: false }],
-  ["Mild myopia + astigmatism (−1.00 −1.00 × 45)", { sph: -1, astig: true, cyl: -1, axis: 45, long: false }],
-  ["Eyeball 1 mm too long", { sph: 0, astig: false, long: true, axial: 1 }],
-  ["Far-sighted, young (+2.00)", { sph: 2, astig: false, long: false, acc: 8 }],
-  ["Far-sighted, age 60 (+2.00)", { sph: 2, astig: false, long: false, acc: 0.75 }],
+  ["Perfect eye", eye({})],
+  ["Slightly near-sighted (−0.75)", eye({ sph: -0.75 })],
+  ["Near-sighted (−1.50)", eye({ sph: -1.5 })],
+  ["Quite near-sighted (−4.00)", eye({ sph: -4 })],
+  ["Strong myopia + astigmatism (−8.25 −1.25 × 10)", eye({ sph: -8.25, astig: true, cyl: -1.25, axis: 10 })],
+  ["Astigmatism only (−1.50 × 180)", eye({ astig: true, cyl: -1.5, axis: 180 })],
+  ["Mild myopia + astigmatism (−1.00 −1.00 × 45)", eye({ sph: -1, astig: true, cyl: -1, axis: 45 })],
+  ["Eyeball 1 mm too long", eye({ long: true, axial: 1 })],
+  ["Far-sighted, young (+2.00)", eye({ sph: 2 })],
+  ["Far-sighted, age 60 (+2.00)", eye({ sph: 2, presby: true, acc: 0.75 })],
+  ["Normal eye, age 50", eye({ presby: true, acc: 2 })],
 ];
+// which preset the current eye is (or -1)
+function currentPreset() {
+  const same = (a, b) => typeof a === "number" ? Math.abs(a - b) < 1e-6 : a === b;
+  return PRESETS.findIndex(([, p]) => EYE_KEYS.every(k => {
+    if ((k === "cyl" || k === "axis") && !p.astig) return true;   // hidden settings don't count
+    if (k === "axial" && !p.long) return true;
+    if (k === "acc" && !p.presby) return true;
+    return k in p ? same(S[k], p[k]) : true;
+  }));
+}
 
 // Settings as the physics code wants them (switched-off options count as zero).
 function physicsParams() {
   return {
     sph: S.sph, cyl: S.astig ? S.cyl : 0, axis: S.axis, rxVertex: S.rxRef === "glasses" ? 0.012 : 0, axial: S.long ? S.axial : 0, model: S.model,
-    dist: S.dist, acc: S.acc,
+    dist: S.dist, acc: S.presby ? S.acc : YOUNG_ACC,
     gon: S.gon, gsph: S.gsph, gcyl: S.gastig ? S.gcyl : 0, gaxis: S.gaxis, vertex: S.gkind === "contacts" ? 0 : S.vertex,
     pupil: S.pupil, squint: S.squint, slit: Math.min(S.slit, S.pupil), slitang: S.slitang,
     sa: S.sa, chroma: S.chroma, quality: +S.quality,
@@ -93,8 +109,23 @@ function physicsParams() {
 for (const el of $$("[data-slider]")) {
   const key = el.dataset.slider, cfg = SLIDERS[key];
   el.classList.add("slider");
-  el.innerHTML = `<label>${el.dataset.label}</label><div class="track"><input type="range"><span class="tick"></span></div><span class="val" title="Click to type a value"></span>`;
+  el.innerHTML = `<label>${el.dataset.label}</label><span class="val" title="Click to type a value"></span>` +
+    `<div class="track"><input type="range"><span class="tick"></span></div>` +
+    (cfg.nudge ? `<span class="nudge"><button tabindex="-1" data-d="-1" aria-label="Less">−</button><button tabindex="-1" data-d="1" aria-label="More">+</button></span>` : "");
+  if (cfg.nudge) el.classList.add("hasnudge");
   const input = el.querySelector("input");
+  // − / + buttons: one step at a time (hold to repeat)
+  for (const nb of el.querySelectorAll(".nudge button")) {
+    let rep = null;
+    const step = () => {
+      const st = cfg.step, v = Math.round((S[key] + st * +nb.dataset.d) / st) * st;
+      S[key] = Math.min(cfg.edit.hi, Math.max(cfg.edit.lo, +v.toFixed(4))); changed(key);
+    };
+    const stop = () => { clearTimeout(rep); clearInterval(rep); rep = null; };
+    nb.addEventListener("pointerdown", e => { e.preventDefault(); step(); stop(); rep = setTimeout(() => { rep = setInterval(step, 90); }, 400); });
+    for (const ev of ["pointerup", "pointerleave", "pointercancel"]) nb.addEventListener(ev, stop);
+    nb.addEventListener("contextmenu", e => e.preventDefault());
+  }
   Object.assign(input, cfg.values ? { min: 0, max: cfg.values.length - 1, step: 1 } : { min: cfg.min, max: cfg.max, step: cfg.step });
   input.addEventListener("input", () => {
     S[key] = cfg.values ? cfg.values[+input.value] : +input.value;
@@ -160,11 +191,11 @@ for (const el of $$("[data-reset]")) el.addEventListener("click", () => {
 });
 $("resetAll").onclick = () => { S = { ...DEFAULTS }; changed("reset"); };
 
-$("preset").innerHTML = `<option value="">Presets…</option>` + PRESETS.map(([n], i) => `<option value="${i}">${n}</option>`).join("");
+$("preset").innerHTML = `<option value="custom">Custom</option>` + PRESETS.map(([n], i) => `<option value="${i}">${n}</option>`).join("");
 $("preset").onchange = () => {
   const p = PRESETS[+$("preset").value];
   if (p) { Object.assign(S, p[1], { gon: false }); changed("preset"); }
-  $("preset").value = "";
+  else writeUI();
 };
 $("light").onclick = e => {
   const b = e.target.closest("button"); if (!b) return;
@@ -263,57 +294,6 @@ function explainCorrection() {
     : S.gon && S.gkind === "contacts" ? "Contact lenses sit on the eye, so things keep their size." : "";
 }
 
-// ------------------------------------------------- prescription form ----
-// Fill in what the optician wrote; "Show" turns it into the simulated eye.
-// This is the reverse of "Perfect glasses": the eye is defined as the eye that
-// those glasses would correct.
-function parseDiopter(t, def) {
-  t = String(t).trim().toLowerCase().replace(",", ".").replace("−", "-").replace(/\s+/g, "");
-  if (t === "") return def;
-  if (/^(pl|plano|plan|0|±0|\+0|-0)(\.0+)?$/.test(t) || t === "sph" || t === "ds") return 0;
-  const v = Number(t.replace(/d$/, ""));
-  return Number.isFinite(v) ? v : NaN;
-}
-for (const el of $$("[data-rx]")) {
-  el.addEventListener("input", () => {
-    const parts = S[el.dataset.rx].split(",");
-    parts[+el.dataset.i] = el.value.replace(/,/g, ".");
-    S[el.dataset.rx] = parts.join(",");
-    saveHash();
-  });
-}
-for (const b of $$("[data-eye]")) b.addEventListener("click", () => applyPrescription(b.dataset.eye));
-
-function applyPrescription(eye) {
-  const msg = $("rxMsg"), side = eye === "R" ? "right" : "left";
-  const [ts, tc, ta] = S["rx" + eye].split(",");
-  let sph = parseDiopter(ts, 0), cyl = S.rxAstig ? parseDiopter(tc, 0) : 0;
-  let axis = S.rxAstig && ta && ta.trim() ? Number(ta.replace(",", ".")) : 180;
-  if (!Number.isFinite(sph) || !Number.isFinite(cyl) || !Number.isFinite(axis) || axis < 0 || axis > 180) {
-    msg.className = "hint rxmsg err";
-    msg.textContent = `Couldn't read the ${side} eye. Use numbers like −2.25 / −0.75 / 170 (sphere / cylinder / axis).`;
-    return;
-  }
-  const notes = [];
-  if (cyl > 0) { // plus-cylinder notation -> minus-cylinder (same lens, written differently)
-    notes.push(`plus cylinder converted: ${signed(sph + cyl)} ${signed(-cyl)} × ${((axis + 90) % 180) || 180}`);
-    sph += cyl; cyl = -cyl; axis = (axis + 90) % 180;
-  }
-  if (axis === 0) axis = 180;
-  // keep the numbers as written; a contact lens prescription is the error at the eye
-  S.rxRef = S.rxKind === "contacts" ? "eye" : "glasses";
-  const add = parseDiopter(S.rxAdd, 0);
-  if (S.rxAdd.trim() && Number.isFinite(add)) {
-    // rough: remaining focusing range for a given reading addition
-    S.acc = Math.max(0.25, Math.round((3.5 - 1.2 * add) * 4) / 4);
-    notes.push(`ADD ${signed(add)} → focusing range ≈ ${S.acc.toFixed(2)} D`);
-  } else S.acc = DEFAULTS.acc;
-  Object.assign(S, { sph, cyl: Math.abs(cyl) > 0.005 ? cyl : DEFAULTS.cyl, axis, astig: Math.abs(cyl) > 0.005, long: false, gon: false });
-  msg.className = "hint rxmsg";
-  msg.innerHTML = `<b>Showing your ${side} eye without glasses.</b> ` + (notes.length ? notes.join("; ") + "." : "");
-  changed("rx");
-}
-
 // write the settings into the controls and update all texts
 function writeUI() {
   if (S.slit > S.pupil) S.slit = S.pupil;
@@ -332,10 +312,8 @@ function writeUI() {
   for (const el of $$("[data-bool]")) el.checked = S[el.dataset.bool];
   for (const el of $$("[data-select]")) el.value = S[el.dataset.select];
   for (const el of $$("[data-text]")) if (el.value !== S[el.dataset.text]) el.value = S[el.dataset.text];
-  for (const el of $$("[data-rx]")) {
-    const v = S[el.dataset.rx].split(",")[+el.dataset.i] || "";
-    if (document.activeElement !== el && el.value !== v) el.value = v;
-  }
+  const pi = currentPreset();
+  $("preset").value = pi >= 0 ? String(pi) : "custom";
   for (const el of $$("[data-show]")) {
     const rule = el.dataset.show;
     const show = rule.includes("=") ? rule.split("=")[1].split("|").includes(S[rule.split("=")[0]]) : !!S[rule];
@@ -366,6 +344,11 @@ function explainEye() {
     const p1 = S.sph, p2 = S.sph + S.cyl, a2 = (S.axis + 90) % 180 || 180;
     $("astigText").innerHTML = `Two focus strengths: <b>${dioptre(p1)}</b> in the ${S.axis.toFixed(0)}° direction and <b>${dioptre(p2)}</b> in the ${a2.toFixed(0)}° direction. ` +
       `The average is ${dioptre(S.sph + S.cyl / 2)} = sphere + cylinder / 2.`;
+  }
+  if (S.presby) {
+    const age = Math.round(Math.min(75, Math.max(40, (18.5 - S.acc) / 0.3)));
+    $("accText").textContent = `How much the eye can still refocus for close things. Typical around age ${S.acc <= 0.5 ? "65+" : age}. ` +
+      `With ${S.acc.toFixed(2)} D, things closer than ${S.acc > 0.01 ? fmtDist(1 / S.acc) : "infinity"} can't be made sharp (with perfect distance glasses).`;
   }
   if (S.long) $("axialText").textContent = `${S.axial >= 0 ? "Longer" : "Shorter"} by ${Math.abs(S.axial).toFixed(2)} mm = ${dioptre(-axialDiopters())} of ${S.axial >= 0 ? "near" : "far"}-sightedness. This is the usual cause of myopia.`;
 
@@ -426,8 +409,8 @@ function explainEye() {
   else parts.push(`Light spreading in the <span class="a">${m1.angle.toFixed(0)}°</span> direction meets ${where(m1.power)}, and in the <span class="b">${m2.angle.toFixed(0)}°</span> direction ${where(m2.power)}. ` +
     (worst < 0.25 ? "Both are close enough to look sharp." : "The blur spot is stretched, so lines in some directions look sharper than others."));
   const resMean = (delta[0] + delta[2]) / 2;
-  if (worst >= 0.25 && resMean < -0.12 && acc >= S.acc - 0.01)
-    parts.push(`The eye is already refocusing as much as it can (${S.acc.toFixed(2)} D), but that is not enough${S.dist < 1 ? ": the target is too close" : ""}.` +
+  if (worst >= 0.25 && resMean < -0.12 && acc >= pp.acc - 0.01)
+    parts.push(`The eye is already refocusing as much as it can (${pp.acc.toFixed(2)} D), but that is not enough${S.dist < 1 ? ": the target is too close" : ""}.` +
       (pp.gon && S.gfor === "far" ? ` These ${S.gkind === "contacts" ? "contact lenses are" : "glasses are"} made for far away. Up close this eye needs about ${dioptre(-resMean)} more, like reading glasses: choose "Made for: this distance".` : ""));
   else if (acc > 0.2) parts.push(`The eye refocuses by ${acc.toFixed(2)} D to help${S.dist < 1 ? " (the target is close)" : ""}.`);
   $("eyeText").innerHTML = parts.map(t => `<p>${t}</p>`).join("");
@@ -516,38 +499,56 @@ function pixelAngle() {
 }
 
 // --------------------------------------------------------------- layout ----
-// The picture fits the view at zoom 1. Click to zoom in at a point, drag to
-// move, scroll to zoom, Esc or "Reset zoom" to go back.
-let zoom = 1, zx = 0.5, zy = 0.5;          // zoom factor, and the picture point shown at the view's centre
+// Two ways to show the picture:
+//  * "real": the picture covers the same angle in your eye as the real thing
+//    would (a face 20 m away looks tiny). Assumes a normal screen seen from about
+//    60 cm (1 CSS pixel = 0.26 mm), or a phone held about 35 cm away.
+//  * "fit": the whole picture fills the view.
+// In both, click to zoom in at a point, drag to move, scroll to zoom.
+const RAD_PER_CSS_PX = 0.2646 / 600;
+let sizeMode = "real", zoom = 1, zx = 0.5, zy = 0.5;   // zoom relative to the mode, and the picture point at the view centre
 function physicalSize() {                  // real width and height of the whole picture [m]
   const c = target.canvas, h = pixelAngle() * S.dist * c.height;
   return [h * c.width / c.height, h];
 }
+function viewArea() {
+  const labelW = target.kind === "chart" ? 92 : 0, dimL = 34, dimB = 30, top = 44;
+  return { labelW, dimL, dimB, top, W: view.clientWidth - 24 - dimL - labelW, H: view.clientHeight - top - dimB - 12 };
+}
+// CSS pixels per picture pixel for "fit" and for "real size"
+function baseScales() {
+  const c = target.canvas, { W, H } = viewArea();
+  return { fit: Math.max(1e-6, Math.min(W / c.width, H / c.height)), real: pixelAngle() / RAD_PER_CSS_PX };
+}
+function scaleNow() { const b = baseScales(); return b[sizeMode] * zoom; }
 function layout() {
   if (!target.canvas) return;
-  const labelW = target.kind === "chart" ? 92 : 0, dimL = 34, dimB = 30, top = 44;
-  const W = view.clientWidth - 24 - dimL - labelW, H = view.clientHeight - top - dimB - 12;
-  const c = target.canvas, s0 = Math.min(W / c.width, H / c.height);
-  const w = Math.max(1, c.width * s0 * zoom), h = Math.max(1, c.height * s0 * zoom);
-  let left, topPx;
-  if (zoom === 1) {
-    left = (view.clientWidth - w - labelW + dimL) / 2; topPx = top + (view.clientHeight - top - dimB - h) / 2;
-  } else {
-    left = view.clientWidth / 2 - zx * w; topPx = (view.clientHeight + top) / 2 - zy * h;
-  }
+  const { labelW, dimL, dimB, top, W, H } = viewArea();
+  const c = target.canvas, s = scaleNow();
+  const w = Math.max(1, c.width * s), h = Math.max(1, c.height * s);
+  // center while it fits, else show the chosen point at the centre
+  const left = w <= W + 1 ? (view.clientWidth - w - labelW + dimL) / 2 : view.clientWidth / 2 - zx * w;
+  const topPx = h <= H + 1 ? top + (view.clientHeight - top - dimB - h) / 2 : (view.clientHeight + top) / 2 - zy * h;
   Object.assign(out.style, { width: w + "px", height: h + "px" });
   Object.assign($("stage").style, { left: Math.round(left) + "px", top: Math.round(topPx) + "px" });
-  out.classList.toggle("zoomed", zoom > 1);
+  const pans = w > W + 1 || h > H + 1;
+  out.classList.toggle("zoomed", pans);
   const wheel = pageScrolls() ? "Ctrl + scroll to zoom" : "scroll to zoom";
-  $("zoomPill").textContent = zoom > 1 ? `🔍 ${+zoom.toFixed(1)}×` : "🔍 Click to zoom";
+  const rel = s / baseScales().real;
+  const relTxt = Math.abs(rel - 1) < 0.01 ? "real size" : rel >= 1 ? `${+rel.toFixed(rel < 10 ? 1 : 0)}× real size` : `${Math.round(rel * 100)} % of real size`;
+  $("zoomPill").textContent = `🔍 ${relTxt}`;
   $("zoomPill").title = `Click the picture to zoom in (Shift-click or right-click to zoom out), drag to move, ${wheel}.`;
-  $("zoomReset").classList.toggle("hidden", zoom === 1);
+  $("zoomReset").classList.toggle("hidden", Math.abs(zoom - 1) < 1e-6);
+  $("realSize").classList.toggle("on", sizeMode === "real" && Math.abs(zoom - 1) < 1e-6);
+  $("fitSize").classList.toggle("on", sizeMode === "fit" && Math.abs(zoom - 1) < 1e-6);
   const o = $("orig"); if (o) Object.assign(o.style, { width: w + "px", height: h + "px" });
   const [pw, ph] = physicalSize();
   $("dimW").querySelector("span").textContent = Diagram.fmtLen(pw);
   $("dimH").querySelector("span").textContent = Diagram.fmtLen(ph);
+  $("stage").classList.toggle("tiny", w < 120 || h < 80);
   // "as in picture" depends on how big the picture is shown; the cached PSF is just redrawn
   if (lastResult && psfZoom === "true" && Math.abs(w - lastLayoutW) > 0.5) drawPSF(lastResult, true);
+  if (Math.abs(w - lastLayoutW) > 0.5) rowLabels();
   lastLayoutW = w;
 }
 let lastLayoutW = 0, layoutQueued = false;
@@ -562,17 +563,21 @@ new ResizeObserver(() => layoutSoon()).observe(view);
 function zoomAt(factor, clientX, clientY) {
   const r = out.getBoundingClientRect(), v = view.getBoundingClientRect();
   const fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;   // picture point under the mouse
-  const nz = Math.min(16, Math.max(1, zoom * factor));
+  const b = baseScales(), base = b[sizeMode];
+  const lo = 0.5 * Math.min(b.fit, b.real) / base, hi = 16 * Math.max(b.fit, b.real) / base;
+  const nz = Math.min(hi, Math.max(lo, zoom * factor));
   if (nz === zoom) return;
   const w = r.width / zoom * nz, h = r.height / zoom * nz;
   // keep that point under the mouse
   zx = fx - (clientX - v.left - v.width / 2) / w;
   zy = fy - (clientY - v.top - (v.height + 44) / 2) / h;
   zoom = nz;
-  if (zoom === 1) { zx = zy = 0.5; }
   layoutSoon();
 }
 function zoomReset() { zoom = 1; zx = zy = 0.5; layout(); }
+function setSizeMode(m) { sizeMode = m; zoomReset(); }
+$("realSize").onclick = () => setSizeMode("real");
+$("fitSize").onclick = () => setSizeMode("fit");
 let drag = null;
 out.addEventListener("pointerdown", e => {
   if (e.button !== 0) return;
@@ -583,7 +588,7 @@ out.addEventListener("pointermove", e => {
   if (!drag) return;
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (Math.hypot(dx, dy) > 4) drag.moved = true;
-  if (drag.moved && zoom > 1) {
+  if (drag.moved && out.classList.contains("zoomed")) {
     out.classList.add("dragging");
     zx = drag.zx - dx / out.clientWidth; zy = drag.zy - dy / out.clientHeight; layoutSoon();
   }
@@ -606,10 +611,15 @@ addEventListener("keydown", e => { if (e.key === "Escape") zoomReset(); });
 function rowLabels() {
   const box = $("rowlabels");
   if (target.kind !== "chart") { box.innerHTML = ""; return; }
+  // when the chart is shown small, skip labels that would overlap
+  const hPx = out.clientHeight || 1;
+  let lastY = -1e9;
   box.innerHTML = target.rows.map(r => {
     const acuity = r.design * (S.dist / 6) / S.chartScale;       // what reading this row means here
     const dec = acuity >= 1 ? acuity.toFixed(1) : acuity.toFixed(2);
     const y = 0.5 + (r.yFrac - 0.5) * magnification()[3];
+    if ((y - lastY) * hPx < 13) return "";
+    lastY = y;
     return `<div style="top:${y * 100}%"><b>${dec}</b> 20/${Math.round(20 / acuity)}</div>`;
   }).join("");
 }
@@ -622,6 +632,7 @@ let reqId = 0, busy = false, queued = null, idleTimer = null, lastResult = null;
 function changed() {
   const fresh = makeTarget();
   writeUI(); saveHash();
+  if (!fresh) layout();             // distance and size change the real-size view
   rowLabels();
   if (!target.canvas) return;
   request(1);
@@ -727,8 +738,14 @@ function showOriginal(on) {   // just shows/hides the original layer: nothing is
   const o = $("orig"); if (o) o.classList.toggle("shown", on);
   $("compare").classList.toggle("on", on);
 }
-$("compare").addEventListener("pointerdown", () => showOriginal(true));
-addEventListener("pointerup", () => { if ($("compare").classList.contains("on")) showOriginal(false); });
+// On phones a long press would select the text or open a menu, so touches are
+// handled directly and their default action is cancelled.
+const cmp = $("compare");
+cmp.addEventListener("pointerdown", e => { e.preventDefault(); showOriginal(true); });
+cmp.addEventListener("touchstart", e => { e.preventDefault(); showOriginal(true); }, { passive: false });
+for (const ev of ["touchend", "touchcancel"]) cmp.addEventListener(ev, e => { e.preventDefault(); showOriginal(false); }, { passive: false });
+cmp.addEventListener("contextmenu", e => e.preventDefault());
+for (const ev of ["pointerup", "pointercancel", "blur"]) addEventListener(ev, () => { if (cmp.classList.contains("on")) showOriginal(false); });
 addEventListener("keydown", e => { if (e.code === "Space" && !/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) { e.preventDefault(); if (!e.repeat) showOriginal(true); } });
 addEventListener("keyup", e => { if (e.code === "Space" && $("compare").classList.contains("on")) showOriginal(false); });
 $("save").onclick = () => { const a = document.createElement("a"); a.download = "eyesim.png"; a.href = out.toDataURL("image/png"); a.click(); };
@@ -766,5 +783,4 @@ for (const info of $$(".info")) {
 }
 
 loadHash();
-if (S.rxR !== DEFAULTS.rxR || S.rxL !== DEFAULTS.rxL) $("rxbox").open = true;
 changed();

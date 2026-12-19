@@ -14,9 +14,10 @@ through the pupil, to the back of the eye.
 
 What you can do with it:
 
-* **See through someone else's eyes.** Fill in your own prescription, or that of anyone you know, and see what they see
-  without their glasses. Just copy the numbers from the optician (both eyes; glasses or contact lens values; ADD for reading)
-  and press *Show*.
+* **See through someone else's eyes.** Set the sphere (and astigmatism, if any) to your own prescription, or that of
+  anyone you know, and see what they see without their glasses. Pick a preset to start, then tinker.
+* **See things at their real size.** By default the picture covers the same angle as the real thing would, so a face 20 m
+  away looks small. Zoom in to look closer, or press *Fit* to fill the window.
 * **See why the blur looks the way it does.** Next to the picture, a diagram shows where the light focuses inside the eye,
   the blur of a single point is shown at real size or zoomed in, and a short text explains what is going on.
 * **Play around in a sandbox.** Change the prescription, astigmatism, eyeball length, pupil size, squinting, glasses or
@@ -148,7 +149,7 @@ version to 1e-15.
 |---|---|
 | Sphere / cylinder / axis | The glasses prescription that would fully correct this eye (worn 12 mm in front of it), in the usual minus-cylinder TABO notation. |
 | Eyeball longer by | Extra axial length. In the reduced eye (60 D, vitreous n = 1.336, 22.3 mm) +1 mm ≈ −2.6 D. |
-| Accommodation | How much the eye can add to focus close. It focuses as well as it can automatically: ≈ 10 D at age 20, ≈ 1 D at 55. Young far-sighted people can see far away fine; at 60 they can't. |
+| Presbyopia / focusing range | How much the eye can add to focus close (accommodation). It focuses as well as it can automatically. Off: 10 D, a young eye. On: set it yourself, ≈ 2 D at 50, ≈ 1 D at 55. Young far-sighted people can see far away fine; at 60 they can't. |
 | Pupil | 2 mm in sunlight, 7–8 mm at night. Squint adds a slit of a given height and angle. |
 | Glasses | Sphere / cylinder / axis plus lens distance (vertex). A −8.25 D lens at 12 mm acts like −7.51 D at the eye, which is why contact lens prescriptions differ. |
 | Spherical aberration | Z(4,0) for a 6 mm pupil, typically ≈ 0.1 µm. It makes large pupils even worse ("night myopia"). |
