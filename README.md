@@ -41,17 +41,12 @@ To be able to share this project, I've prompted Claude to make it into an intera
 lots of performance improvements and features that were not in my original code. But the idea is essentially the same
 as in the old homework assignment: to see the world through the eyes of others.
 
-> **Disclaimer:** the website, the Python package and the theory write-up in this repository were written by Claude
-> (an AI model made by Anthropic), based on my prompts and my original Python script.
+> **Disclaimer:** the website, the Python package and the theory write-up in this repository were written by Claude,
+> based on my prompts and my original Python script.
 
 ## Try it
 
-Open `docs/index.html` in a browser (no install, no server needed).
-If you push the repository to GitHub and enable **Pages → Deploy from branch → /docs**,
-friends can use it at `https://<you>.github.io/<repo>/`.
-
-"Copy link to this view" puts every setting into the URL, so you can send someone
-exactly how your eyes see.
+You can try it yourself [here](https://bjorn-martinsson.github.io/PhysicsOfSight/).
 
 The page has three explanation pictures that update as you move the sliders:
 
