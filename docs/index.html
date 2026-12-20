@@ -49,11 +49,13 @@
         <option value="face">A face across the room</option>
         <option value="board">Whiteboard in a lecture hall</option>
         <option value="spokes">Spoke target (astigmatism test)</option>
+        <option value="lines">Lines that swap (contrast inversion)</option>
         <option value="picture">Your own picture…</option>
       </select>
       <div data-slider="dist" data-label="Distance"></div>
       <div data-show="target=chart"><div data-slider="chartScale" data-label="Chart size"></div></div>
-      <div data-show="target=spokes|picture|book|price|face|board"><div data-slider="height" data-label="Real height"></div></div>
+      <div data-show="target=spokes|lines|picture|book|price|face|board"><div data-slider="height" data-label="Real height"></div></div>
+      <div data-show="target=lines"><p class="hint">Each group has 4 dark lines. With just the right amount of blur you see 3 instead: the white gaps turn dark and the lines turn light (contrast inversion). Change the distance and watch the stripes swap back and forth. With astigmatism, one direction can swap while another doesn't.</p></div>
       <div data-show="target=sign">
         <textarea data-text="signtext" rows="2"></textarea>
         <div data-slider="letter" data-label="Letter height"></div>

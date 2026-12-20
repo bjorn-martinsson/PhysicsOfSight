@@ -40,6 +40,32 @@ const Targets = (() => {
     return { canvas: c };
   }
 
+  // ---------------------------------------------- contrast inversion lines --
+  // Groups of parallel dark lines in three directions (like the sketch the
+  // project started from). Defocus blur passes stripes slightly finer than
+  // the blur with dark and light swapped, so N lines can be seen as N - 1.
+  // Line width 45 % of the spacing gave the strongest swap in a scan of
+  // widths (and the widest range of blur sizes where it happens).
+  function lines(size, n = 4) {
+    const [c, g] = blank(size, size);
+    const p = size * 0.042, w = 0.45 * p, L = size * 0.66;
+    g.strokeStyle = "#000"; g.lineWidth = w; g.lineCap = "round";
+    const group = (x0, y0, ang) => {
+      const ux = Math.cos(ang), uy = Math.sin(ang), nx = -uy, ny = ux;
+      for (let i = 0; i < n; i++) {
+        const o = (i - (n - 1) / 2) * p;
+        g.beginPath();
+        g.moveTo(x0 + nx * o - ux * L / 2, y0 + ny * o - uy * L / 2);
+        g.lineTo(x0 + nx * o + ux * L / 2, y0 + ny * o + uy * L / 2);
+        g.stroke();
+      }
+    };
+    group(size * 0.6, size * 0.12, 0);                 // horizontal, top right
+    group(size * 0.12, size * 0.6, Math.PI / 2);       // vertical, left
+    group(size * 0.62, size * 0.62, -Math.PI / 4);     // diagonal, bottom right
+    return { canvas: c };
+  }
+
   // ------------------------------------------------------- Snellen chart ----
   // Classic Snellen optotypes: each letter fits a 5 x 5 grid with strokes one
   // unit thick. A "20/20" letter is 5 arcminutes tall.
@@ -282,5 +308,5 @@ const Targets = (() => {
     return { canvas: c };
   }
 
-  return { spokes, chart, sign, book, face, whiteboard, priceTag, picture, ARCMIN };
+  return { spokes, lines, chart, sign, book, face, whiteboard, priceTag, picture, ARCMIN };
 })();

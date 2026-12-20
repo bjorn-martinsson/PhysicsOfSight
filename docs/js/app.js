@@ -20,6 +20,7 @@ const DEFAULTS = {
 };
 // Focusing range when "presbyopia" is off: a young adult eye (about age 25).
 const YOUNG_ACC = 10;
+let LINES_N = 4;   // lines per group in the contrast-inversion card
 let S = { ...DEFAULTS };
 
 const signed = v => (v > 0 ? "+" : v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
@@ -62,9 +63,10 @@ const TARGETS = {
   face:    { dist: 5, height: 0.38 },     // someone across the room (head and shoulders)
   board:   { dist: 8, height: 1.2 },      // middle of a lecture hall
   spokes:  { dist: 5, height: 0.6 },      // as in the original homework
+  lines:   { dist: 5, height: 0.4 },      // tuned so the default eye (−1.50, 4 mm pupil) shows 4 lines as 3
   picture: {},
 };
-const NOUN = { book: "page", price: "label", face: "head", board: "board", spokes: "target", picture: "picture" };
+const NOUN = { book: "page", price: "label", face: "head", board: "board", spokes: "target", lines: "card", picture: "picture" };
 
 // Each preset describes the eye completely, so the menu can tell which one is
 // showing (any other eye is "Custom").
@@ -473,6 +475,7 @@ function makeTarget() {
   let t;
   if (S.target === "chart") t = Targets.chart(Q);
   else if (S.target === "spokes") t = Targets.spokes(Q);
+  else if (S.target === "lines") t = Targets.lines(Q, LINES_N);
   else if (S.target === "sign") t = Targets.sign(S.signtext || " ", Q);
   else if (S.target === "book") t = Targets.book(Q);
   else if (S.target === "price") t = Targets.priceTag(Q);

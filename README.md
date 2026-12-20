@@ -32,6 +32,8 @@ What you can do with it:
   Astigmatism blurs some directions more than others, so some spokes stay sharp while others wash out, or even swap
   black and white (contrast reversal). If you see that pattern, you may have astigmatism, and the direction of the sharp
   spokes tells you its axis.
+* **Watch lines swap places.** The "lines that swap" card has groups of 4 dark lines. With just the right amount of
+  blur you see 3 dark lines instead: blur can turn dark into light and light into dark (contrast inversion).
 
 ![screenshot](docs/screenshot.png)
 
@@ -68,7 +70,7 @@ The page has three explanation pictures that update as you move the sliders:
 | `index.html`, `style.css` | Page structure and look |
 | `js/physics.js` | Prescriptions, focus error, PSF (one FFT), FFT. Used by both the page and the worker. |
 | `js/worker.js` | Blurs the picture in the background: cached spectra, packed colour channels, preview mode |
-| `js/targets.js` | Eye chart, spoke target, text sign, your own picture |
+| `js/targets.js` | Eye chart, spoke target, swapping lines, text sign, your own picture |
 | `js/diagram.js` | The three explanation pictures |
 | `js/app.js` | Controls, defaults, shareable links, render scheduling |
 
