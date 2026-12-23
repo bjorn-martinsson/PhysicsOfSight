@@ -515,7 +515,7 @@ function physicalSize() {                  // real width and height of the whole
   return [h * c.width / c.height, h];
 }
 function viewArea() {
-  const labelW = target.kind === "chart" ? 92 : 0, dimL = 34, dimB = 30, top = 44;
+  const labelW = target.kind === "chart" ? 92 : 0, dimL = 34, dimB = 30, top = $("viewbar").offsetHeight + 18;
   return { labelW, dimL, dimB, top, W: view.clientWidth - 24 - dimL - labelW, H: view.clientHeight - top - dimB - 12 };
 }
 // CSS pixels per picture pixel for "fit" and for "real size"
@@ -524,14 +524,21 @@ function baseScales() {
   return { fit: Math.max(1e-6, Math.min(W / c.width, H / c.height)), real: pixelAngle() / RAD_PER_CSS_PX };
 }
 function scaleNow() { const b = baseScales(); return b[sizeMode] * zoom; }
+// where the picture sits in the view (view coordinates), for a given zoom
+function geometry(z = zoom) {
+  const { labelW, dimL, dimB, top, W, H } = viewArea();
+  const c = target.canvas, s = baseScales()[sizeMode] * z;
+  const w = Math.max(1, c.width * s), h = Math.max(1, c.height * s);
+  const fitsW = w <= W + 1, fitsH = h <= H + 1;
+  // center while it fits, else show the chosen point at the centre
+  const left = fitsW ? (view.clientWidth - w - labelW + dimL) / 2 : view.clientWidth / 2 - zx * w;
+  const topPx = fitsH ? top + (view.clientHeight - top - dimB - h) / 2 : (view.clientHeight + top) / 2 - zy * h;
+  return { left, top: topPx, w, h, s, W, H, viewTop: top, fitsW, fitsH };
+}
 function layout() {
   if (!target.canvas) return;
-  const { labelW, dimL, dimB, top, W, H } = viewArea();
-  const c = target.canvas, s = scaleNow();
-  const w = Math.max(1, c.width * s), h = Math.max(1, c.height * s);
-  // center while it fits, else show the chosen point at the centre
-  const left = w <= W + 1 ? (view.clientWidth - w - labelW + dimL) / 2 : view.clientWidth / 2 - zx * w;
-  const topPx = h <= H + 1 ? top + (view.clientHeight - top - dimB - h) / 2 : (view.clientHeight + top) / 2 - zy * h;
+  const { W, H } = viewArea();
+  const { left, top: topPx, w, h, s } = geometry();
   Object.assign(out.style, { width: w + "px", height: h + "px" });
   Object.assign($("stage").style, { left: Math.round(left) + "px", top: Math.round(topPx) + "px" });
   const pans = w > W + 1 || h > H + 1;
@@ -540,7 +547,7 @@ function layout() {
   const rel = s / baseScales().real;
   const relTxt = Math.abs(rel - 1) < 0.01 ? "real size" : rel >= 1 ? `${+rel.toFixed(rel < 10 ? 1 : 0)}× real size` : `${Math.round(rel * 100)} % of real size`;
   $("zoomPill").textContent = `🔍 ${relTxt}`;
-  $("zoomPill").title = `Click the picture to zoom in (Shift-click or right-click to zoom out), drag to move, ${wheel}.`;
+  $("zoomPill").title = `Click the picture to zoom in (Shift-click or right-click to zoom out), drag to move, ${wheel}. On a touch screen: pinch to zoom, drag to move, double-tap to zoom in.`;
   $("zoomReset").classList.toggle("hidden", Math.abs(zoom - 1) < 1e-6);
   $("realSize").classList.toggle("on", sizeMode === "real" && Math.abs(zoom - 1) < 1e-6);
   $("fitSize").classList.toggle("on", sizeMode === "fit" && Math.abs(zoom - 1) < 1e-6);
@@ -564,42 +571,96 @@ addEventListener("resize", layout);
 new ResizeObserver(() => layoutSoon()).observe(view);
 
 function zoomAt(factor, clientX, clientY) {
-  const r = out.getBoundingClientRect(), v = view.getBoundingClientRect();
-  const fx = (clientX - r.left) / r.width, fy = (clientY - r.top) / r.height;   // picture point under the mouse
+  const v = view.getBoundingClientRect(), g = geometry();
+  const px = clientX - v.left, py = clientY - v.top;
+  const fx = (px - g.left) / g.w, fy = (py - g.top) / g.h;     // picture point under the finger / mouse
   const b = baseScales(), base = b[sizeMode];
   const lo = 0.5 * Math.min(b.fit, b.real) / base, hi = 16 * Math.max(b.fit, b.real) / base;
   const nz = Math.min(hi, Math.max(lo, zoom * factor));
   if (nz === zoom) return;
-  const w = r.width / zoom * nz, h = r.height / zoom * nz;
-  // keep that point under the mouse
-  zx = fx - (clientX - v.left - v.width / 2) / w;
-  zy = fy - (clientY - v.top - (v.height + 44) / 2) / h;
+  const w = g.w / zoom * nz, h = g.h / zoom * nz;
+  // keep that point where it is
+  zx = (v.width / 2 - px) / w + fx;
+  zy = ((v.height + g.viewTop) / 2 - py) / h + fy;
   zoom = nz;
-  layoutSoon();
+  clampPan(); layoutSoon();
 }
+function panBy(dx, dy) {          // move the picture by dx, dy screen pixels
+  const g = geometry();
+  if (!g.fitsW) zx -= dx / g.w;
+  if (!g.fitsH) zy -= dy / g.h;
+  clampPan(); layoutSoon();
+}
+// never push the picture's centre out of view
+function clampPan() { zx = Math.min(1, Math.max(0, zx)); zy = Math.min(1, Math.max(0, zy)); }
 function zoomReset() { zoom = 1; zx = zy = 0.5; layout(); }
 function setSizeMode(m) { sizeMode = m; zoomReset(); }
 $("realSize").onclick = () => setSizeMode("real");
 $("fitSize").onclick = () => setSizeMode("fit");
-let drag = null;
-out.addEventListener("pointerdown", e => {
-  if (e.button !== 0) return;
-  drag = { x: e.clientX, y: e.clientY, zx, zy, moved: false };
-  out.setPointerCapture(e.pointerId);
+// Mouse: click to zoom in (Shift-click or right-click: out), drag to move.
+// Touch (like a map): pinch to zoom, one finger to move, double-tap to zoom in.
+// The view has touch-action: none, so the browser never zooms the whole page.
+const pts = new Map();            // pointers currently down on the view
+let drag = null, pinch = null, lastTap = { t: 0, x: 0, y: 0 };
+const fromBar = e => e.target.closest("#viewbar");
+function startDrag(e) { drag = { x: e.clientX, y: e.clientY, moved: false, mouse: e.pointerType === "mouse" }; }
+function startPinch() {
+  const [a, b] = [...pts.values()];
+  pinch = { d: Math.hypot(a.x - b.x, a.y - b.y), x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  drag = null;
+}
+view.addEventListener("pointerdown", e => {
+  if (fromBar(e) || (e.pointerType === "mouse" && e.button !== 0)) return;
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  view.setPointerCapture(e.pointerId);
+  if (pts.size === 1) startDrag(e);
+  else if (pts.size === 2) startPinch();
 });
-out.addEventListener("pointermove", e => {
-  if (!drag) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (Math.hypot(dx, dy) > 4) drag.moved = true;
-  if (drag.moved && out.classList.contains("zoomed")) {
-    out.classList.add("dragging");
-    zx = drag.zx - dx / out.clientWidth; zy = drag.zy - dy / out.clientHeight; layoutSoon();
+view.addEventListener("pointermove", e => {
+  if (!pts.has(e.pointerId)) return;
+  pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch && pts.size >= 2) {
+    const [a, b] = [...pts.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y), x = (a.x + b.x) / 2, y = (a.y + b.y) / 2;
+    panBy(x - pinch.x, y - pinch.y);
+    if (pinch.d > 0) zoomAt(d / pinch.d, x, y);
+    Object.assign(pinch, { d, x, y });
+  } else if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (!drag.moved && Math.hypot(dx, dy) > 5) drag.moved = true;
+    if (drag.moved) {
+      out.classList.add("dragging");
+      panBy(dx, dy); drag.x = e.clientX; drag.y = e.clientY;
+    }
   }
 });
-out.addEventListener("pointerup", e => {
-  if (drag && !drag.moved) zoomAt(e.shiftKey ? 0.5 : 2, e.clientX, e.clientY);
-  drag = null; out.classList.remove("dragging");
-});
+function endPointer(e) {
+  if (!pts.has(e.pointerId)) return;
+  pts.delete(e.pointerId);
+  if (pinch) {
+    pinch = null;
+    if (pts.size === 1) {          // one finger still down: keep moving with it
+      const [p] = pts.values();
+      drag = { x: p.x, y: p.y, moved: true, mouse: false };
+    }
+    return;
+  }
+  if (drag && !drag.moved && e.type === "pointerup") {
+    if (drag.mouse) {
+      if (e.target === out) zoomAt(e.shiftKey ? 0.5 : 2, e.clientX, e.clientY);
+    } else {                       // double-tap zooms in
+      const now = performance.now();
+      if (now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 30) {
+        zoomAt(2, e.clientX, e.clientY); lastTap.t = 0;
+      } else lastTap = { t: now, x: e.clientX, y: e.clientY };
+    }
+  }
+  if (!pts.size) { drag = null; out.classList.remove("dragging"); }
+}
+view.addEventListener("pointerup", endPointer);
+view.addEventListener("pointercancel", endPointer);
+// Safari's own pinch gesture events
+for (const ev of ["gesturestart", "gesturechange"]) view.addEventListener(ev, e => e.preventDefault());
 out.addEventListener("contextmenu", e => { e.preventDefault(); zoomAt(0.5, e.clientX, e.clientY); });
 // Scroll wheel zooms the picture. On small windows the page itself scrolls, so
 // there the wheel scrolls the page and Ctrl/Cmd + wheel zooms.
@@ -610,6 +671,33 @@ view.addEventListener("wheel", e => {
 }, { passive: false });
 $("zoomReset").onclick = zoomReset;
 addEventListener("keydown", e => { if (e.key === "Escape") zoomReset(); });
+
+// ------------------------------------------------------------------ tabs ----
+let openTabName = "eye";
+function openTab(name) {
+  openTabName = name;
+  for (const b of $$(".tabs button")) b.setAttribute("aria-selected", b.dataset.tab === name ? "true" : "false");
+  for (const p of $$(".pane")) p.classList.toggle("open", p.dataset.pane === name);
+  document.querySelector("#controls .panes").scrollTop = 0;
+}
+for (const b of $$(".tabs button")) b.onclick = () => openTab(b.dataset.tab);
+// Smaller screens have no room for the explanation column, so it becomes a tab.
+const narrow = matchMedia("(max-width: 1100px)");
+function placeExplain() {
+  const ex = $("explain");
+  if (narrow.matches) {
+    document.querySelector('.pane[data-pane="explain"]').appendChild(ex);
+    document.body.classList.add("explain-tab");
+  } else {
+    document.querySelector("main").appendChild(ex);
+    document.body.classList.remove("explain-tab");
+    if (openTabName === "explain") openTab("eye");
+  }
+  layoutSoon();
+}
+narrow.addEventListener("change", placeExplain);
+placeExplain();
+openTab(openTabName);
 
 function rowLabels() {
   const box = $("rowlabels");
