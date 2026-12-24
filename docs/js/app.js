@@ -15,7 +15,7 @@ const DEFAULTS = {
   target: "chart", dist: 6, chartScale: 1, height: 0.6, letter: 0.15, signtext: "Main Street\nCity Centre 2",
   sph: -1.5, rxRef: "eye", astig: false, cyl: -1, axis: 180, long: false, axial: 1,
   pupil: 4, squint: false, slit: 1.6, slitang: 0,
-  gon: false, gkind: "glasses", gfor: "far", gsph: -1.5, gastig: false, gcyl: -1, gaxis: 180,
+  gon: false, gkind: "glasses", gfor: "near", gsph: -1.5, gastig: false, gcyl: -1, gaxis: 180,
   presby: false, acc: 1.5, vertex: 12, sa: 0.1, chroma: false, model: "reduced", quality: "900",
 };
 // Focusing range when "presbyopia" is off: a young adult eye (about age 25).
@@ -73,9 +73,9 @@ const NOUN = { book: "page", price: "label", face: "head", board: "board", spoke
 const EYE_KEYS = ["sph", "astig", "cyl", "axis", "long", "axial", "presby", "acc"];
 const eye = o => ({ sph: 0, astig: false, long: false, presby: false, ...o });
 const PRESETS = [
+  ["Near-sighted (−1.50)", eye({ sph: -1.5 })],        // the default eye, so it comes first
   ["Perfect eye", eye({})],
   ["Slightly near-sighted (−0.75)", eye({ sph: -0.75 })],
-  ["Near-sighted (−1.50)", eye({ sph: -1.5 })],
   ["Quite near-sighted (−4.00)", eye({ sph: -4 })],
   ["Strong myopia + astigmatism (−8.25 −1.25 × 10)", eye({ sph: -8.25, astig: true, cyl: -1.25, axis: 10 })],
   ["Astigmatism only (−1.50 × 180)", eye({ astig: true, cyl: -1.5, axis: 180 })],
@@ -193,7 +193,14 @@ for (const el of $$("[data-reset]")) el.addEventListener("click", () => {
 });
 $("resetAll").onclick = () => { S = { ...DEFAULTS }; changed("reset"); };
 
-$("preset").innerHTML = `<option value="custom">Custom</option>` + PRESETS.map(([n], i) => `<option value="${i}">${n}</option>`).join("");
+// "Custom" is only in the menu while the eye matches no preset; it can't be picked.
+let presetMenuCustom = null;
+function presetMenu(custom) {
+  if (custom === presetMenuCustom) return;
+  presetMenuCustom = custom;
+  $("preset").innerHTML = (custom ? `<option value="custom" disabled>Custom</option>` : "") +
+    PRESETS.map(([n], i) => `<option value="${i}">${n}</option>`).join("");
+}
 $("preset").onchange = () => {
   const p = PRESETS[+$("preset").value];
   if (p) { Object.assign(S, p[1], { gon: false }); changed("preset"); }
@@ -315,6 +322,7 @@ function writeUI() {
   for (const el of $$("[data-select]")) el.value = S[el.dataset.select];
   for (const el of $$("[data-text]")) if (el.value !== S[el.dataset.text]) el.value = S[el.dataset.text];
   const pi = currentPreset();
+  presetMenu(pi < 0);
   $("preset").value = pi >= 0 ? String(pi) : "custom";
   for (const el of $$("[data-show]")) {
     const rule = el.dataset.show;
@@ -509,7 +517,7 @@ function pixelAngle() {
 //  * "fit": the whole picture fills the view.
 // In both, click to zoom in at a point, drag to move, scroll to zoom.
 const RAD_PER_CSS_PX = 0.2646 / 600;
-let sizeMode = "real", zoom = 1, zx = 0.5, zy = 0.5;   // zoom relative to the mode, and the picture point at the view centre
+let sizeMode = "fit", zoom = 1, zx = 0.5, zy = 0.5;   // zoom relative to the mode, and the picture point at the view centre
 function physicalSize() {                  // real width and height of the whole picture [m]
   const c = target.canvas, h = pixelAngle() * S.dist * c.height;
   return [h * c.width / c.height, h];
@@ -770,7 +778,7 @@ function show(r) {
   drawPSF(r); stats(r);
 }
 
-let psfZoom = "true", psfLog = false;
+let psfZoom = "fit", psfLog = false;
 $("psfLog").onclick = $("psfLog2").onclick = () => {
   psfLog = !psfLog;
   for (const id of ["psfLog", "psfLog2"]) $(id).classList.toggle("on", psfLog);
