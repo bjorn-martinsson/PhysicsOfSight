@@ -123,6 +123,10 @@
           <div data-slider="slit" data-label="Eyelid gap"></div>
           <div data-slider="slitang" data-label="Tilt"></div>
         </div>
+        <div class="pupilfig">
+          <canvas id="pupilmap" class="figure small" title="The pupil, seen from the front"></canvas>
+          <p class="caption" id="pupilText"></p>
+        </div>
       </section>
       </div>
       <div class="pane" data-pane="fix" role="tabpanel">
@@ -211,10 +215,6 @@
       <span class="seg"><button data-zoom="true">as in picture</button><button data-zoom="fit" class="on">zoomed in</button><button id="psfLog" title="Show faint light too (logarithmic brightness)">faint light</button></span></h2>
     <canvas id="psf" class="figure" title="Click to enlarge"></canvas>
     <p class="caption" id="psfText"></p>
-
-    <h2>Pupil, seen from the front</h2>
-    <canvas id="pupilmap" class="figure small"></canvas>
-    <p class="caption" id="pupilText"></p>
 
     <details class="tech"><summary>Technical details</summary><table id="stats"></table></details>
   </aside>

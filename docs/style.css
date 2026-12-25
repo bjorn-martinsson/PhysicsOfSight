@@ -255,3 +255,5 @@ body.explain-tab .tabs .tab-explain { display: block; }
   .tabs { padding: 6px 6px; }
   .tabs button { padding: 9px 0; font-size: 11.5px; }
 }
+.pupilfig { margin-top: 12px; }
+.pupilfig .caption { text-align: center; }
