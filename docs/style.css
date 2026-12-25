@@ -104,7 +104,8 @@ details summary { cursor: pointer; color: var(--muted); font-size: 13px; margin-
 .status.meh { background: rgba(240, 200, 80, .15); color: #f0cc6a; }
 .status.bad { background: rgba(240, 100, 80, .15); color: #ff8f7a; }
 #psf { aspect-ratio: 1; background: #000; max-width: 270px; margin: 0 auto; }
-.figure.small { width: 200px; aspect-ratio: 200 / 170; margin: 0 auto; }
+/* fixed size (the drawing is 200 x 170): an aspect-ratio rule let some browsers stretch it */
+.figure.small { box-sizing: content-box; width: 200px; height: 170px; max-width: none; flex: none; margin: 0 auto; }
 .caption { font-size: 12.5px; color: #cfcbc3; margin: 6px 0 2px; }
 .caption .a { color: #f08a4b; font-weight: 600; } .caption .b { color: #5aa9e6; font-weight: 600; }
 .seg { display: inline-flex; }
